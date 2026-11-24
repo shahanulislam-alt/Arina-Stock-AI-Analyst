@@ -1,0 +1,16 @@
+name = "arina-dse-api"
+main = "workers/dse-api.ts"
+compatibility_date = "2026-11-24"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+
+[[durable_objects.bindings]]
+name = "DSE_MARKET"
+class_name = "DseMarketState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DseMarketState"]
