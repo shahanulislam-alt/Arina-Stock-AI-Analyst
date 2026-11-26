@@ -1,0 +1,1691 @@
+Act as a senior quantitative trading researcher,
+Dhaka Stock Exchange specialist, financial data
+engineer, full-stack TypeScript developer,
+statistical machine-learning engineer, and
+professional trading risk manager.
+
+MAIN OBJECTIVE:
+Upgrade my existing DSE Smart Analyst AI app to
+identify:
+
+A. Stocks likely to close higher in the NEXT
+   completed DSE trading session.
+
+B. Stocks with historical evidence supporting
+   a possible 10% or 15% price increase within
+   the NEXT 10 trading sessions.
+
+Build two independent 100-point scoring engines
+with reliable prediction models, historical
+backtesting, transparent risk controls, and
+bull-trap detection.
+
+The target returns are screening goals, NOT
+guaranteed results.
+
+CRITICAL EXISTING-APPLICATION RULES:
+
+1. DO NOT create a replacement application.
+2. DO NOT delete existing modules or data.
+3. DO NOT overwrite working integrations.
+4. Preserve the existing dashboard, watchlists,
+   stock scanner, Gemini integration, alerts,
+   user settings, and trading-history functions.
+5. Inspect the real source code before changes.
+6. Create a backup/checkpoint before development.
+7. Make incremental, backward-compatible updates.
+8. Test existing features after each implementation.
+9. Do not claim a feature works until tested.
+10. Never fabricate market prices or probabilities.
+
+Preferred operating cost: $0/month wherever
+practical. No paid service may be activated
+without explicit user authorization.
+
+====================================================
+SECTION 1 — AUDIT THE EXISTING APPLICATION
+====================================================
+
+Inspect and document:
+
+- Application framework and routing
+- Source code structure
+- Existing dashboard components
+- Current market-data provider
+- Historical-data availability
+- Gemini integration
+- Current indicator calculation code
+- OHLCV storage design
+- Refresh and polling mechanisms
+- Watchlist and alert modules
+- Existing risk and forecast logic
+- Authentication and secrets
+- Hosting and deployment configuration
+
+Identify broken or duplicated functions.
+
+Produce a short audit report and implementation
+plan before modifying the existing architecture.
+
+Create an isolated feature module for the new
+prediction system.
+
+Do not assume React, Node.js, Firebase, or any
+specific library is already installed.
+
+Reuse the existing project stack where reasonable.
+
+====================================================
+SECTION 2 — MARKET DATA AND DATA INTEGRITY
+====================================================
+
+PRIMARY MARKET:
+Dhaka Stock Exchange, Bangladesh.
+
+Official reference:
+https://www.dse.com.bd/
+
+Use existing authorized DSE data integration first.
+
+Do not assume the public exchange website
+offers an unrestricted historical or real-time API.
+
+Support authorized data feeds and user-uploaded
+CSV as alternatives.
+
+REQUIRED DATA:
+
+Daily OHLCV:
+- Ticker
+- Trading date
+- Open
+- High
+- Low
+- Close
+- Previous close
+- Trading volume
+- Traded value
+- Number of trades
+- Market category
+- Suspension status
+- Data source
+- Observed timestamp
+
+Additional data:
+- Index history
+- Market breadth
+- Financial statements
+- EPS
+- NAV
+- NOCFPS
+- Corporate actions
+- Dividends
+- Rights/bonus events
+- Relevant disclosures
+- Exchange circuit limits
+- Tick size
+- Trading-calendar metadata
+
+Use Asia/Dhaka timezone.
+
+Store timestamps in UTC internally, with
+correct timezone conversion.
+
+Store daily OHLCV records by:
+(provider, ticker, session_date)
+
+Avoid duplicate records.
+
+Record publication timestamps for disclosures
+to prevent use of future information.
+
+Maintain raw and adjusted price series.
+
+Only use corporate-action adjustments
+whose effective dates were known by the
+historical signal date.
+
+MARKET SESSION:
+
+Use exchange calendar and holiday configuration.
+
+Fetch actual session details from authoritative
+sources when available.
+
+Do not rely on hardcoded daily trading hours.
+
+LIVE REFRESH:
+
+During a confirmed trading session:
+- Poll the permitted data source every 60 seconds
+  if allowed by provider access and rate limits.
+- Use a single shared server-side polling service.
+- Show source timestamp and freshness.
+- Use caching and retry/backoff.
+- Never display delayed data as live quotes.
+
+At the next trading session:
+- Create a fresh date-specific observation.
+- Correctly update today's OHLCV.
+- Preserve all prior session records.
+- Never label yesterday's data as today's.
+
+Use data-quality statuses:
+VERIFIED
+DELAYED
+STALE
+INCOMPLETE
+UNAVAILABLE
+
+Suspend trading predictions if critical data
+is stale or invalid.
+
+====================================================
+SECTION 3 — TECHNICAL INDICATOR ENGINE
+====================================================
+
+Calculate indicators using deterministic code.
+Do NOT use an LLM to perform arithmetic.
+
+Use the same warm-up and numerical conventions
+in screening, backtesting, and live inference.
+
+Implement the following calculations.
+
+1. EMA(n)
+
+alpha = 2 / (n + 1)
+
+EMA_t =
+alpha * Close_t +
+(1 - alpha) * EMA_(t-1)
+
+Seed with the n-period simple average.
+
+Calculate:
+EMA9, EMA12, EMA20, EMA21,
+EMA26, EMA50, EMA200.
+
+2. RSI(14)
+
+Change_t = Close_t - Close_(t-1)
+
+Gain_t = max(Change_t, 0)
+Loss_t = max(-Change_t, 0)
+
+Use Wilder's smoothing:
+
+AvgGain_t =
+(13 * AvgGain_(t-1) + Gain_t) / 14
+
+AvgLoss_t =
+(13 * AvgLoss_(t-1) + Loss_t) / 14
+
+RS = AvgGain / AvgLoss
+RSI = 100 - 100 / (1 + RS)
+
+Use appropriate zero-loss and zero-gain
+edge-case handling.
+
+3. MACD(12,26,9)
+
+MACD = EMA12 - EMA26
+Signal = EMA9(MACD)
+Histogram = MACD - Signal
+
+Bullish crossover:
+
+MACD_(t-1) <= Signal_(t-1)
+AND
+MACD_t > Signal_t
+
+Identify fresh crossovers in the previous
+1–3 completed sessions.
+
+4. RVOL
+
+Daily RVOL20 =
+Current completed-session Volume /
+Mean(Volume of previous 20 completed sessions)
+
+For provisional intraday analysis, compare
+cumulative session volume with historical
+cumulative volume observed at the SAME
+elapsed session time.
+
+Do not compare early intraday volume against
+a full-session average and present that ratio
+as normalized RVOL.
+
+5. OBV
+
+If Close_t > Close_(t-1):
+OBV_t = OBV_(t-1) + Volume_t
+
+If Close_t < Close_(t-1):
+OBV_t = OBV_(t-1) - Volume_t
+
+Otherwise:
+OBV_t = OBV_(t-1)
+
+Track:
+- OBV slope
+- OBV higher highs
+- Price/OBV divergences
+
+6. TRUE RANGE / ATR14
+
+TR_t = max(
+High_t - Low_t,
+abs(High_t - Close_(t-1)),
+abs(Low_t - Close_(t-1))
+)
+
+ATR14 = WilderSmoothed(TR, 14)
+
+7. ADX14
+
+Calculate +DM and -DM,
+smoothed +DI and -DI,
+DX and Wilder-smoothed ADX.
+
+Use standard tie-handling and
+negative directional movement conventions.
+
+8. MFI14
+
+Typical Price = (High + Low + Close) / 3
+Raw Money Flow = Typical Price * Volume
+
+Positive and negative flow depend
+on typical-price direction.
+
+Money Flow Ratio =
+PositiveFlow14 / NegativeFlow14
+
+MFI = 100 - 100 / (1 + Ratio)
+
+9. BOLLINGER BANDS
+
+Middle = SMA20(Close)
+Upper = SMA20 + 2 * StdDev20
+Lower = SMA20 - 2 * StdDev20
+
+Calculate bandwidth and squeeze state.
+
+Use a clearly documented standard-deviation
+convention.
+
+10. STOCHASTIC RSI
+
+Apply RSI(14), then calculate the
+normalized RSI position within a
+14-period RSI range.
+
+Smooth %K and %D using configurable
+three-period averages.
+
+11. VWAP
+
+VWAP =
+SUM(TradePrice * TradeVolume) /
+SUM(TradeVolume)
+
+Use actual intraday trade or bar data.
+
+Do not derive real-time VWAP from daily OHLCV.
+
+If intraday data is unavailable:
+return VWAP = null.
+
+12. SUPPORT AND RESISTANCE
+
+Calculate:
+- Prior 10-session resistance
+- Prior 20-session resistance
+- Prior 30-session resistance
+- Prior 50-session resistance
+- Swing-high/swing-low zones
+- Breakout level
+- Retest level
+
+Exclude the current signal candle from
+the resistance lookback.
+
+13. CANDLESTICK STRUCTURE
+
+Daily Range = High - Low
+
+Closing Location Value =
+(Close - Low) / (High - Low)
+
+If range = 0:
+mark the value unavailable.
+
+Calculate:
+- Body/range ratio
+- Upper wick ratio
+- Lower wick ratio
+- Bullish engulfing
+- Hammer
+- Morning star
+- Inside-bar breakout
+- Strong bullish closing candle
+
+Candlestick names are descriptive
+signals, not proof of future direction.
+
+14. MARKET REGIME
+
+Calculate:
+- DSEX momentum
+- DSEX EMA20 slope
+- Percentage of stocks advancing
+- Percentage above EMA20
+- Relative sector performance,
+  where coverage permits
+- Overall turnover trend
+
+Classify:
+BULLISH
+NEUTRAL
+BEARISH
+UNKNOWN
+
+If market breadth is unavailable,
+show UNKNOWN, not a fabricated value.
+
+====================================================
+SECTION 4 — ENGINE A:
+NEXT-DAY PRICE DIRECTION
+====================================================
+
+NAME:
+Next-Day Bullish Prediction Engine
+
+PREDICTION TIME:
+After the current DSE trading session is
+confirmed complete.
+
+PREDICTION TARGET:
+
+Y_next = 1 if:
+Close_(t+1) > Close_t
+
+Otherwise Y_next = 0.
+
+Also calculate:
+NextDayReturn =
+Close_(t+1) / Close_t - 1
+
+Separate next-day close direction from
+actual tradable entry/exit returns.
+
+EXPERIMENTAL 100-POINT SCORING:
+
+1. Price action and breakout: 20
+2. RVOL and buying pressure: 20
+3. RSI and MACD: 20
+4. EMA and ADX trend: 10
+5. OBV, MFI and VWAP: 15
+6. Market regime: 10
+7. Fundamentals and recent catalyst: 5
+
+TOTAL = 100
+
+DETAILED SUBSCORES:
+
+PRICE ACTION — 20
+- Confirmed resistance breakout: 10
+- Closing position >= 0.75: 5
+- Constructive higher-high/higher-low
+  structure: 5
+
+VOLUME — 20
+- RVOL >= 2: 10
+- RVOL 1.5 to <2: 6
+- RVOL 1 to <1.5: 3
+- Otherwise: 0
+- Volume trend increasing: 5
+- Price-volume confirmation: 5
+
+RSI AND MACD — 20
+- RSI between 50 and 65: 6
+- RSI rising: 3
+- Fresh bullish MACD crossover: 7
+- MACD histogram strengthening: 4
+
+EMA AND ADX — 10
+- Price above EMA20 and EMA50: 5
+- ADX rising and >=20: 5
+
+OBV, MFI AND VWAP — 15
+- OBV rising: 6
+- MFI above 50 and rising: 5
+- Closing/session price above verified VWAP
+  with supportive context: 4
+
+MARKET REGIME — 10
+- Bullish DSEX regime: 5
+- Improving market breadth: 5
+
+FUNDAMENTALS — 5
+- No major unresolved adverse disclosure: 3
+- Credible positive recent catalyst: 2
+
+SCORING RULES:
+
+- No double counting within subcategories.
+- Cap every category at its maximum.
+- Missing indicators receive no credit.
+- Display missing-data coverage.
+- Do not interpret points as a probability.
+- Critical missing data may block the signal.
+- Make all thresholds configurable.
+- Preserve the default weights for auditability.
+
+SCORING CLASSIFICATION:
+
+85–100:
+Strong next-day bullish candidate
+
+75–84:
+Bullish candidate
+
+60–74:
+Watchlist / needs confirmation
+
+Below 60:
+Weak signal / avoid new entry
+
+These are heuristic categories requiring
+historical validation.
+
+STATISTICAL MODEL:
+
+Implement a simple probability baseline first.
+
+Possible models:
+- Regularized logistic regression
+- Gradient-boosted trees, if supported
+- Transparent baseline classifier
+
+Do not introduce complex deep learning
+without showing improvement over baseline.
+
+Train with historical lagged features only.
+
+Model features may include:
+- RSI
+- RSI slope
+- MACD histogram
+- MACD crossover age
+- RVOL
+- OBV trend
+- MFI
+- ATR percentage
+- ADX
+- EMA distances
+- Breakout strength
+- Closing position
+- DSEX trend
+- Market breadth
+- Liquidity
+- Sector-relative strength
+
+Make the output:
+
+P(next close > current close)
+
+ONLY after out-of-sample calibration.
+
+Display calibration statistics and uncertainty.
+
+If the model is not validated, return:
+
+"Prediction not statistically validated."
+
+Do not replace the uncertainty with
+an invented confidence percentage.
+
+====================================================
+SECTION 5 — ENGINE B:
+10-DAY TARGET-HIT PREDICTION
+====================================================
+
+NAME:
+10-Day 10%/15% Target Probability Engine
+
+PURPOSE:
+Identify candidate stocks that may reach
+10% or 15% gains within 10 DSE trading sessions.
+
+The engine must compute two separate targets:
+
+TARGET A = 10%
+TARGET B = 15%
+
+Also support configurable target percentages.
+
+EXPERIMENTAL 100-POINT SCORING:
+
+1. Price action and breakout: 20
+2. RVOL and volume accumulation: 15
+3. RSI and MACD momentum: 20
+4. EMA and ADX trend: 15
+5. OBV, MFI and relative strength: 10
+6. DSEX regime: 5
+7. Fundamentals and catalyst: 15
+
+TOTAL = 100
+
+SUBSCORES:
+
+PRICE ACTION — 20
+- Confirmed 20-session breakout: 10
+- Consolidation/base before breakout: 5
+- Successful retest or strong continuation: 5
+
+VOLUME — 15
+- RVOL >= 2: 8
+- RVOL 1.5 to <2: 5
+- RVOL 1 to <1.5: 2
+- Otherwise: 0
+- Sustained accumulation: 4
+- Healthy volume confirmation: 3
+
+RSI AND MACD — 20
+- RSI 50–65: 7
+- RSI rising: 3
+- Bullish MACD crossover: 6
+- Positive/strengthening histogram: 4
+
+EMA AND ADX — 15
+- Price above EMA20: 4
+- Rising EMA20: 4
+- Price above EMA50: 3
+- ADX >=20 and rising: 4
+
+OBV, MFI AND RELATIVE STRENGTH — 10
+- OBV rising/breakout: 4
+- MFI rising: 3
+- Outperforming DSEX: 3
+
+DSEX MARKET — 5
+- Bullish or improving market regime: 5
+- Otherwise: 0
+
+FUNDAMENTALS AND CATALYST — 15
+- Earnings/financial quality: 5
+- Financial risk and cash-flow quality: 4
+- Verified, timely company catalyst: 4
+- No major unresolved adverse disclosure: 2
+
+CALCULATE THESE DISTINCT OUTCOMES:
+
+A. Intraperiod 10% target touched.
+B. Intraperiod 15% target touched.
+C. 10% target achieved before stop-loss.
+D. 15% target achieved before stop-loss.
+E. 10-session closing return >=10%.
+F. 10-session closing return >=15%.
+G. Net executable trade return after costs.
+
+Do not combine these labels.
+
+ENTRY REFERENCE:
+
+Use the next executable entry price,
+not the already-observed signal-day close.
+
+A next-session opening gap can materially
+change the entry and achievable return.
+
+HISTORICAL TARGET LABELS:
+
+For each historical signal:
+
+1. Determine the first executable entry.
+2. Apply actual tick-size rounding.
+3. Apply applicable circuit restrictions.
+4. Establish target price and stop price.
+5. Evaluate each subsequent session
+   in chronological order.
+6. Record first target touch, first stop touch,
+   and maximum favorable/adverse excursion.
+7. Respect the 10-session maximum.
+8. Record unfilled orders separately.
+9. Account for fees and slippage.
+
+If both target and stop occur within
+the same daily OHLC bar, never assume
+the favorable outcome happened first.
+
+Use intraday event ordering if verified
+timestamped data exists.
+
+Otherwise classify as AMBIGUOUS and use
+a conservative stop-first assumption for
+the primary backtest.
+
+Report ambiguity frequency.
+
+10-DAY PERFORMANCE OUTPUTS:
+
+- Historical 10% target-hit frequency
+- Historical 15% target-hit frequency
+- Stop-first success frequency
+- Net profitable-trade percentage
+- Median 10-session return
+- 10th/50th/90th percentile returns
+- Maximum adverse excursion
+- Expected holding period
+- Number of matching historical cases
+- Confidence intervals
+- Out-of-sample calibration quality
+
+Do not force 10% or 15% predictions
+when history does not support them.
+
+If fewer than 3 stocks qualify:
+show fewer than 3 stocks.
+
+If zero qualify:
+display "NO QUALIFIED TRADE TODAY."
+
+====================================================
+SECTION 6 — CANDIDATE SELECTION RULES
+====================================================
+
+Use two-stage screening.
+
+STAGE 1: ELIGIBILITY
+
+Default preference:
+Liquid A-Category ordinary equities.
+
+Allow users to change category filters.
+
+Flag or exclude:
+- Suspended stocks
+- Extremely low liquidity
+- Invalid OHLCV
+- Unadjusted material corporate actions
+- Unreliable or stale prices
+- Insufficient history
+- Excessively wide expected slippage
+- Exceptional trading restrictions
+
+Define liquidity using trailing
+median traded value and volume.
+
+Avoid arbitrary fixed thresholds.
+Make thresholds configurable and
+evaluate them using historical evidence.
+
+STAGE 2: SIGNAL CLASSIFICATION
+
+Classify stocks independently for
+Engine A and Engine B.
+
+A stock can be:
+- Strong for tomorrow, weak for 10 days
+- Weak for tomorrow, strong for 10 days
+- Strong for both
+- Weak for both
+
+Do not collapse both engine scores
+into one misleading probability.
+
+Provide a separate eligibility decision.
+
+====================================================
+SECTION 7 — BULL-TRAP RISK ENGINE
+====================================================
+
+Create a separate 0–100 bull-trap score.
+
+Use the following default weights:
+
+1. Failed resistance breakout: 20
+2. Weak breakout volume: 15
+3. Price/OBV bearish divergence: 10
+4. RSI bearish divergence: 10
+5. MACD histogram weakening: 10
+6. Large upper wick/weak close: 10
+7. Extreme price extension: 10
+8. Illiquidity/slippage warning: 10
+9. Unsupported speculative catalyst: 5
+
+TOTAL = 100
+
+RISK LABELS:
+
+0–24 LOW
+25–49 MODERATE
+50–74 HIGH
+75–100 EXTREME
+
+Unknown risk factors must be displayed
+as unknown, not silently treated as safe.
+
+Create documented rules for each warning.
+
+Add hard safety gates.
+
+Block a new qualified-trade label when:
+- Market data is stale
+- The security is suspended
+- The entry is not executable
+- Critical indicators are unavailable
+- Bull-trap risk is HIGH or EXTREME
+- Expected liquidity is inadequate
+- Reward/risk is below the user's minimum
+- The model validation status is FAILED
+
+The bull-trap score is a heuristic risk rating,
+not a calibrated probability of manipulation.
+
+Do not claim to identify actual insider trading
+or institutional accumulation from OHLCV alone.
+
+====================================================
+SECTION 8 — TRADE ENTRY AND EXIT ENGINE
+====================================================
+
+Calculate three possible entries:
+
+1. Confirmed breakout entry.
+2. Breakout-retest entry.
+3. Momentum continuation entry.
+
+Entry must be:
+- Price-based
+- Executable
+- Tick-size compliant
+- Within applicable circuit limits
+- Supported by liquidity
+
+STOP-LOSS:
+
+Calculate options using:
+- Recent technical swing low
+- Breakout invalidation level
+- ATR14 multiple
+
+Default ATR candidate:
+Entry - 1.5 * ATR14
+
+The final selected stop must reflect
+technical structure and user risk limits.
+
+Do not force a 2% stop when the stock's
+normal volatility makes that unrealistic.
+
+TARGETS:
+
+Use:
+- Nearest significant resistance
+- Measured range breakout projection
+- ATR-based movement scenarios
+- Historical conditional forward returns
+- Empirical 10-day target-hit distributions
+
+TARGET PRICE FORMULAS:
+
+Target10 = EntryPrice * 1.10
+Target15 = EntryPrice * 1.15
+
+StopLossPct =
+(EntryPrice - StopPrice) /
+EntryPrice * 100
+
+RewardRisk10 =
+(Target10 - EntryPrice) /
+(EntryPrice - StopPrice)
+
+RewardRisk15 =
+(Target15 - EntryPrice) /
+(EntryPrice - StopPrice)
+
+Show gross and net results separately.
+
+POSITION SIZING:
+
+RiskBudget = AccountEquity * RiskFraction
+
+PerShareRisk =
+EntryPrice - StopPrice + ExpectedExitCostPerShare
+
+MaxSharesByRisk =
+floor(RiskBudget / PerShareRisk)
+
+MaxSharesByCash =
+floor(
+AvailableCash /
+EstimatedAllInEntryCostPerShare
+)
+
+FinalShareQuantity =
+min(MaxSharesByRisk, MaxSharesByCash)
+
+Apply market-lot rules if applicable.
+
+Default example settings:
+Account capital: BDT 10,000
+Risk per trade: 1%
+Minimum gross reward/risk: 1:2
+
+These defaults must be adjustable.
+
+The system must calculate:
+- Entry price
+- Entry zone
+- Stop-loss
+- 10% price target
+- 15% price target
+- Position quantity
+- Estimated transaction costs
+- Maximum planned loss
+- Target profit after fees
+- Risk/reward
+- Execution warnings
+
+Do not display an automatic BUY instruction.
+
+Use:
+"QUALIFIED CANDIDATE"
+"WAIT FOR CONFIRMATION"
+"AVOID / INSUFFICIENT EVIDENCE"
+
+====================================================
+SECTION 9 — MACHINE LEARNING AND CALIBRATION
+====================================================
+
+Build two independently validated models.
+
+MODEL A:
+Next-day positive-close probability.
+
+MODEL B1:
+10% target-before-stop probability
+within 10 trading sessions.
+
+MODEL B2:
+15% target-before-stop probability
+within 10 trading sessions.
+
+Optionally train additional models for:
+- Next-day return magnitude
+- 10-day closing return
+- Maximum favorable excursion
+- Maximum adverse excursion
+
+Use simple baselines first:
+- Historical base rate
+- Logistic regression
+- Regularized classification
+
+Then test:
+- Gradient-boosted decision trees
+- Random forest
+- Other suitable methods
+
+Only retain models that outperform
+simple baselines out of sample.
+
+FEATURE ENGINEERING:
+
+Use only data known by prediction time.
+
+Do not use:
+- Future close/high/low
+- Future volume
+- Future financial reports
+- Future revised data
+- Full-sample scaling parameters
+- Random train/test shuffling of
+  overlapping financial observations
+
+Handle missing data without leakage.
+
+Fit preprocessing on training data only.
+
+MODEL VALIDATION:
+
+Use chronological splits.
+
+Recommended:
+- Initial training window
+- Later validation window
+- Final untouched test window
+
+Implement rolling walk-forward evaluation.
+
+Use an appropriate purge/embargo around
+overlapping 10-session labels.
+
+Report:
+- Test period
+- Training period
+- Security coverage
+- Label prevalence
+- Sample count
+- Class balance
+- Feature coverage
+
+CLASSIFICATION METRICS:
+
+- Precision
+- Recall
+- F1
+- ROC-AUC
+- PR-AUC
+- Brier score
+- Log loss
+- Calibration curve
+- Confusion matrix
+- Base-rate comparison
+
+For rare target-hit outcomes,
+prioritize precision, PR-AUC,
+calibration and economic usefulness.
+
+Calibrate predicted probabilities using
+held-out validation data, with suitable
+methods such as isotonic regression
+or Platt scaling.
+
+Avoid fitting calibration and evaluating
+on the same observations.
+
+A score of 90/100 does NOT mean
+90% probability of success.
+
+Only display percentage probabilities
+when the model passes calibration and
+minimum sample-size requirements.
+
+Use configurable quality thresholds
+and document the evidence supporting them.
+
+MODEL STATUS:
+
+UNTRAINED
+TRAINED_NOT_VALIDATED
+VALIDATED
+DEGRADED
+FAILED
+
+If insufficient data:
+"Probability unavailable:
+insufficient validated historical evidence."
+
+Create model versioning and metadata.
+
+Retain benchmark performance and
+out-of-sample reports.
+
+====================================================
+SECTION 10 — HISTORICAL BACKTEST ENGINE
+====================================================
+
+Provide backtesting for:
+
+- 5 sessions
+- 7 sessions
+- 10 sessions
+- 15 sessions
+- 1-year research window
+- 2-year research window
+- 3-year research window
+- Custom period
+
+Use historical data available as of
+the actual historical prediction time.
+
+Avoid:
+- Look-ahead bias
+- Survivorship bias
+- Data leakage
+- Same-candle look-ahead execution
+- Unrealistic fills
+- Ignored market restrictions
+- Ignored transaction costs
+- Favorable OHLC event ordering
+
+ENTRY EXECUTION:
+
+Daily-close signals may be entered
+no earlier than the next tradable session.
+
+Use realistic order-fill assumptions.
+
+For limit orders, record unfilled orders.
+
+For daily OHLC backtesting,
+document the assumed fill model.
+
+COSTS:
+
+Make configurable:
+- Brokerage fees
+- Exchange/statutory charges
+- Other applicable trading costs
+- Slippage
+- Entry/exit impact
+
+Obtain confirmed local cost settings
+from the user's broker or source.
+
+Do not hardcode unsupported fee rates.
+
+DSE EXECUTION RESTRICTIONS:
+
+- Daily circuit upper and lower limits
+- Security-specific price bands
+- Tick size
+- Suspension
+- Trading-calendar changes
+- Sparse order-book liquidity
+
+A theoretical target touch does not
+guarantee an executable sell.
+
+RESULTS:
+
+- Total signals
+- Completed trades
+- Unfilled trades
+- Win rate
+- Net return
+- Median return
+- Profit factor
+- Maximum drawdown
+- Sharpe ratio where meaningful
+- Average holding period
+- Expectancy per trade
+- Average win/loss
+- Target-before-stop rate
+- Bull-trap failure rate
+- Transaction cost impact
+- Performance by stock
+- Performance by market regime
+- Performance by score decile
+- Performance by month/quarter
+
+Benchmark against:
+- Buy-and-hold
+- DSEX return
+- Simple EMA trend strategy
+- Basic RSI/MACD crossover strategy
+
+Provide downloadable trade logs
+and test summaries.
+
+Use walk-forward tests and an
+untouched out-of-sample period.
+
+No invented win rates.
+
+====================================================
+SECTION 11 — GEMINI AI INTEGRATION
+====================================================
+
+Use Gemini as an explanation layer.
+
+Gemini should NOT fabricate or calculate
+market prices.
+
+Gemini receives verified structured JSON
+from the quantitative backend.
+
+Gemini responsibilities:
+
+1. Explain next-day score.
+2. Explain 10-day score.
+3. Explain calibrated probabilities.
+4. Highlight bullish and bearish signals.
+5. Describe bull-trap warnings.
+6. Summarize support and resistance.
+7. Explain entry/stop/target scenarios.
+8. Compare historical setups.
+9. Summarize verified company disclosures.
+10. Explain missing evidence and uncertainty.
+
+Backend responsibilities:
+
+- OHLCV data integrity
+- Technical indicator calculations
+- Model inference
+- Backtesting
+- Statistical validation
+- Price projections
+- Risk calculations
+- Trade eligibility
+
+Use server-side Gemini calls.
+
+Keep GEMINI_API_KEY in secure
+server-side secret storage.
+
+Never expose credentials to the browser.
+
+Validate Gemini's JSON output against
+a strict schema.
+
+Reject unsupported numerical claims.
+
+Cache repeated analysis.
+
+Run Gemini analysis primarily for
+top qualifying stocks or manual requests.
+
+Do not call Gemini on every 60-second tick.
+
+====================================================
+SECTION 12 — DATABASE AND API DESIGN
+====================================================
+
+Reuse the existing database if suitable.
+
+Suggested logical records:
+
+instruments
+daily_ohlcv
+intraday_bars
+corporate_actions
+financial_disclosures
+market_calendar
+market_regime
+technical_features
+score_snapshots
+model_versions
+prediction_snapshots
+trade_signals
+backtest_runs
+backtest_trades
+alert_events
+user_preferences
+data_ingestion_logs
+
+Use database migrations that preserve
+existing data.
+
+Suggested backend endpoints:
+
+GET /api/dse/market-status
+
+GET /api/dse/data-health
+
+GET /api/dse/stocks
+
+GET /api/dse/stocks/:ticker
+
+GET /api/dse/stocks/:ticker/indicators
+
+GET /api/predictions/next-day
+
+GET /api/predictions/ten-day
+
+GET /api/predictions/:ticker
+
+GET /api/scanner/top-candidates
+
+GET /api/scanner/bull-traps
+
+POST /api/backtests
+
+GET /api/backtests/:id
+
+GET /api/models/validation
+
+GET /api/alerts
+
+POST /api/alerts/settings
+
+POST /api/admin/import-history
+
+Implement authentication and authorization
+for user/admin operations.
+
+Apply rate limiting and input validation.
+
+Protect secrets and private configurations.
+
+Do not expose internal administrative
+operations to unauthorized users.
+
+====================================================
+SECTION 13 — DASHBOARD DEVELOPMENT
+====================================================
+
+Preserve the existing dashboard.
+
+Add a new navigation group:
+
+AI PREDICTION ENGINE
+
+NEW TAB 1:
+NEXT-DAY BULLISH SCANNER
+
+Columns:
+- Rank
+- Ticker
+- Closing price
+- Next-day score /100
+- Validated bullish probability
+- RSI
+- MACD status
+- RVOL
+- OBV trend
+- DSEX regime
+- Bull-trap risk
+- Signal status
+
+NEW TAB 2:
+10-DAY TARGET SCANNER
+
+Columns:
+- Rank
+- Ticker
+- Latest price
+- 10-day score /100
+- Validated 10% target probability
+- Validated 15% target probability
+- Entry zone
+- Stop-loss
+- Target 10%
+- Target 15%
+- Expected hold
+- Historical sample count
+
+NEW TAB 3:
+TOP 3 OPPORTUNITIES
+
+Show up to three verified candidates.
+
+For every stock:
+- Both 100-point scores
+- Next-day direction
+- 10-day target probability
+- Bull-trap warning
+- Entry price
+- Stop-loss
+- Target prices
+- Reward/risk
+- Liquidity condition
+- Model version
+- Data timestamp
+- Historical evidence
+
+No forced top-three selection.
+
+NEW TAB 4:
+STOCK DETAIL
+
+Show:
+- Price candlesticks
+- Volume bars
+- EMA9/20/50/200
+- RSI
+- MACD
+- OBV
+- ATR
+- ADX
+- MFI
+- Support/resistance
+- Breakout markers
+- Historical signals
+- Actual versus predicted outcomes
+
+NEW TAB 5:
+BULL-TRAP DETECTOR
+
+Display:
+- Risk score
+- Failed breakout patterns
+- Bearish divergences
+- Price extension
+- Weak volume
+- Liquidity warnings
+- Trade eligibility
+
+NEW TAB 6:
+BACKTEST LAB
+
+Select:
+- Stock or universe
+- Date range
+- Strategy
+- Indicator thresholds
+- Bull-trap threshold
+- Stop method
+- Target percentage
+- Fee assumptions
+
+Run and compare results.
+
+NEW TAB 7:
+MODEL VALIDATION
+
+Display:
+- Training period
+- Out-of-sample period
+- ROC-AUC
+- PR-AUC
+- Brier score
+- Calibration charts
+- Historical base rate
+- Model drift warnings
+
+NEW TAB 8:
+ALERT CENTRE
+
+Send alerts for:
+- Next-day score >=85
+- 10-day score >=85
+- Fresh MACD crossover
+- RSI crosses above 50
+- Confirmed breakout
+- RVOL >=2
+- High bull-trap risk
+- Signal invalidation
+- Data ingestion failure
+
+Maintain existing Telegram/email integration.
+
+Use deduplicated alerts.
+
+Keep provisional intraday signals
+separate from confirmed daily signals.
+
+NEW TAB 9:
+DATA HEALTH & SETTINGS
+
+Show:
+- Data provider
+- Latest update
+- Feed availability
+- Missing OHLCV
+- Trading-calendar status
+- Model status
+- User thresholds
+- Brokerage costs
+- Alert settings
+- API cost limits
+
+====================================================
+SECTION 14 — DAILY EXECUTION SCHEDULE
+====================================================
+
+Use Asia/Dhaka timezone.
+
+Respect actual trading sessions and holidays.
+
+AFTER MARKET CLOSE:
+
+1. Fetch final verified OHLCV.
+2. Validate and store the daily records.
+3. Recalculate technical indicators.
+4. Calculate Engine A score.
+5. Calculate Engine B score.
+6. Calculate bull-trap risk.
+7. Apply liquidity and risk filters.
+8. Run validated prediction models.
+9. Generate up to three qualified candidates.
+10. Publish the daily analysis report.
+
+BEFORE NEXT SESSION:
+
+Display the latest confirmed report.
+
+During the next trading session:
+
+- Update permitted market observations.
+- Monitor price/volume confirmation.
+- Mark provisional conditions clearly.
+- Re-evaluate trade eligibility.
+- Warn about invalidated setups.
+- Avoid excessive polling/API costs.
+
+Provide configurable daily summary time.
+
+Default requested summary:
+11:00 AM Asia/Dhaka.
+
+At 11:00 AM, if the market is open,
+mark intraday signals as provisional.
+
+Also support a final post-close report.
+
+====================================================
+SECTION 15 — PERFORMANCE AND COST CONTROLS
+====================================================
+
+Target monthly operating budget:
+$0, subject to actual provider availability.
+
+Prefer:
+- Existing infrastructure
+- Free/open-source libraries
+- Shared cached data ingestion
+- Incremental indicator calculations
+- Server-side computation
+- Historical-data reuse
+- Minimal Gemini API usage
+- CSV history import
+- Lightweight model inference
+
+Add:
+- Daily request limits
+- Gemini token budgets
+- Model execution logging
+- API failure handling
+- Exponential retry/backoff
+- Cache invalidation
+- Data-provider rate limits
+- Database size monitoring
+
+Do not rely on browser-only polling
+for guaranteed continuous background jobs.
+
+If true scheduled execution requires
+hosting or a worker service, explain
+deployment dependencies and cost.
+
+Never claim a feature is free or automated
+without verifying its operating requirements.
+
+====================================================
+SECTION 16 — TESTING AND ACCEPTANCE CRITERIA
+====================================================
+
+Add automated unit tests:
+
+- EMA
+- RSI
+- MACD
+- RVOL
+- OBV
+- ATR
+- ADX
+- MFI
+- VWAP
+- Bollinger Bands
+- Resistance lookback
+- Score total = 100 maximum
+- Risk-score total = 100 maximum
+- Missing data
+- Market calendar
+- Tick-size rounding
+- Circuit limits
+- Trade eligibility
+- Stop and target calculations
+
+Add backtesting tests:
+
+- No future-data access
+- Correct next-session entry
+- Correct 10-session horizon
+- Target-before-stop ordering
+- Gap opens
+- Unfilled orders
+- Same-bar ambiguity
+- Corporate-action adjustment
+- Brokerage fees and slippage
+- Overlapping-label validation
+- Chronological train/test split
+- Calibrated probability outputs
+
+Add integration tests:
+
+- Existing dashboard still works
+- Existing watchlists are preserved
+- Existing APIs remain functional
+- Historical OHLCV retained
+- New session rollover works
+- Notifications are deduplicated
+- Gemini secrets stay server-side
+- Unavailable data produces errors
+  rather than fabricated analysis
+
+Do not use simulated prices in live mode.
+
+Demo data must be labeled DEMO.
+
+Minimum acceptance requirements:
+
+1. Both engines produce independent scores.
+2. Both scoring systems have tested weights.
+3. Actual prices originate from verified feeds.
+4. Historical results are reproducible.
+5. Model probabilities are not invented.
+6. Bull-trap filters work.
+7. Circuit limits and costs are considered.
+8. Existing application remains functional.
+9. Regression tests pass.
+10. No unauthorized paid service is activated.
+
+====================================================
+SECTION 17 — SAFE IMPLEMENTATION PLAN
+====================================================
+
+PHASE 1:
+Read existing project, audit dependencies,
+create source backup and architecture plan.
+
+PHASE 2:
+Improve market-data ingestion, date rollover,
+historical records and data-health monitoring.
+
+PHASE 3:
+Implement technical indicator library and tests.
+
+PHASE 4:
+Implement Next-Day 100-point scoring engine.
+
+PHASE 5:
+Implement 10-Day 100-point scoring engine.
+
+PHASE 6:
+Implement bull-trap risk engine.
+
+PHASE 7:
+Implement historical backtesting and trade fills.
+
+PHASE 8:
+Train and validate prediction models.
+
+PHASE 9:
+Add calibrated probabilities and target forecasts.
+
+PHASE 10:
+Add risk-based entry, target, stop-loss,
+position sizing and execution checks.
+
+PHASE 11:
+Integrate Gemini explanation functions.
+
+PHASE 12:
+Create new dashboard tabs without
+removing existing UI.
+
+PHASE 13:
+Connect existing Telegram/email alerts.
+
+PHASE 14:
+Complete regression, security, performance
+and out-of-sample validation tests.
+
+PHASE 15:
+Prepare deployment and operational documentation.
+
+For each phase, show:
+
+- Files changed
+- Features added
+- Tests passed
+- Remaining issues
+- Configuration required
+- Data limitations
+- Deployment/cost implications
+
+Mark status as:
+
+IMPLEMENTED_AND_TESTED
+IMPLEMENTED_NOT_VERIFIED
+BLOCKED
+NOT_IMPLEMENTED
+
+Do not falsely claim a phase is complete.
+
+====================================================
+FINAL DELIVERABLES
+====================================================
+
+Upgrade my existing DSE Smart Analyst AI with:
+
+1. Next-Day Bullish Prediction Engine.
+2. 10-Day 10% Target Prediction Engine.
+3. 10-Day 15% Target Prediction Engine.
+4. Two distinct 100-point scoring systems.
+5. Verified technical indicator engine.
+6. Bull-Trap Detection Engine.
+7. Historical Backtesting Lab.
+8. Walk-forward model validation.
+9. Calibrated probability forecasts.
+10. Entry/stop-loss/target calculator.
+11. Stock liquidity and execution filters.
+12. DSE market-regime analysis.
+13. Top 10 bullish stock ranking.
+14. Up to three qualified stock candidates.
+15. Existing Telegram and email alerts.
+16. Automatic data-refresh improvements.
+17. Gemini AI explanation system.
+18. Reproducible testing reports.
+19. Model performance dashboard.
+20. Deployment/configuration instructions.
+
+FINAL INSTRUCTION:
+
+Work only inside my existing project.
+
+Begin with source inspection and a safe backup.
+
+Implement new functions incrementally.
+
+Never delete or replace my existing application.
+
+Never invent live data, historical results,
+probabilities, win rates, or prices.
+
+Do not guarantee 10–15% returns.
+
+If the evidence does not support a trade,
+display "NO QUALIFIED TRADE TODAY."
+
+The finished application must prioritize
+statistically supported predictions,
+realistic execution, capital protection,
+and transparent uncertainty.

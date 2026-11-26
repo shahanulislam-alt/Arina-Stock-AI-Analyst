@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script>
+      (function() {
+        var origConsoleError = console.error;
+        console.error = function() {
+          var text = Array.prototype.slice.call(arguments).map(function(a) {
+            return a && a.message ? a.message : String(a);
+          }).join(' ');
+          if (
+            text.indexOf('[vite] failed to connect to websocket') !== -1 ||
+            text.indexOf('WebSocket connection to') !== -1 ||
+            text.indexOf('WebSocket closed without opened') !== -1
+          ) {
+            return;
+          }
+          return origConsoleError.apply(console, arguments);
+        };
+        window.addEventListener('unhandledrejection', function(event) {
+          var reason = event.reason;
+          var msg = reason ? (reason.message || String(reason)) : '';
+          if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('websocket') !== -1 || msg.indexOf('failed to connect') !== -1) {
+            event.preventDefault();
+          }
+        });
+        window.addEventListener('error', function(event) {
+          var msg = event.message || '';
+          if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('websocket') !== -1 || msg.indexOf('failed to connect') !== -1) {
+            event.preventDefault();
+          }
+        });
+        if (typeof window.WebSocket !== 'undefined') {
+          var NativeWebSocket = window.WebSocket;
+          var CustomWebSocket = function(url, protocols) {
+            var targetUrl = url;
+            if (typeof targetUrl === 'string' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+              if (targetUrl.indexOf(':443') !== -1) {
+                targetUrl = targetUrl.replace(':443', ':' + (window.location.port || '3000'));
+              }
+            }
+            try {
+              var ws = protocols !== undefined ? new NativeWebSocket(targetUrl, protocols) : new NativeWebSocket(targetUrl);
+              ws.addEventListener('error', function() {});
+              return ws;
+            } catch (err) {
+              return {};
+            }
+          };
+          CustomWebSocket.prototype = NativeWebSocket.prototype;
+          CustomWebSocket.CONNECTING = NativeWebSocket.CONNECTING;
+          CustomWebSocket.OPEN = NativeWebSocket.OPEN;
+          CustomWebSocket.CLOSING = NativeWebSocket.CLOSING;
+          CustomWebSocket.CLOSED = NativeWebSocket.CLOSED;
+          window.WebSocket = CustomWebSocket;
+        }
+      })();
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <title>ARINA Stock AI Analysis - Dhaka Stock Exchange (DSE)</title>
+    <meta name="description" content="ARINA Stock AI Analysis: Quantitative and technical stock market analysis platform for the Dhaka Stock Exchange (DSE) featuring AI decision support, StockNow candlestick indicator suites, and investment models." />
+    <meta property="og:title" content="ARINA Stock AI Analysis - Dhaka Stock Exchange (DSE)" />
+    <meta property="og:description" content="ARINA Stock AI Analysis: Quantitative and technical stock market analysis platform for the Dhaka Stock Exchange (DSE) featuring AI decision support, StockNow candlestick indicator suites, and investment models." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

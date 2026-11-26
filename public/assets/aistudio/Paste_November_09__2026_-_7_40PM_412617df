@@ -1,0 +1,984 @@
+
+ACT AS:
+A senior full-stack software engineer, quantitative research developer, Dhaka Stock Exchange (DSE) technical analyst, financial data engineer, and AI application architect.
+
+PROJECT:
+Upgrade my EXISTING application named "DSE Smart Analyst AI" developed using Google AI Studio.
+
+PRIMARY GOAL:
+Build a reliable DSE bullish-stock scanner that identifies potentially profitable 5–7 and 10–15 trading-session swing opportunities using a 100-point quantitative ranking system, historical backtesting, MACD, RSI, RVOL, OBV, moving averages, volume-price analysis, breakout confirmation, fundamental filters, and bull-trap detection.
+
+IMPORTANT:
+This is an enhancement of my existing application, NOT a new application.
+
+Preserve all currently working features, pages, APIs, notifications, database records, user settings, watchlists, and existing UI.
+
+Inspect the current project before making changes. Never delete, overwrite, or replace working modules unnecessarily.
+
+Do not invent stock prices, trading volumes, technical indicator values, historical results, or AI probabilities.
+
+My preferred budget is $0 per month, using free-tier services wherever feasible.
+
+==================================================
+MODULE 1: EXISTING PROJECT AUDIT
+==================================================
+
+Before development:
+
+1. Inspect existing source files and dependencies.
+2. Identify the current frontend framework.
+3. Identify backend and data storage.
+4. Identify DSE market-data integration.
+5. Identify existing Gemini integration.
+6. Identify current refresh scheduling.
+7. Inspect existing Telegram/email notifications.
+8. Identify existing stock-analysis modules.
+9. Detect broken, duplicate, or outdated functionality.
+10. Record the existing project structure.
+
+Create a safe implementation plan.
+
+Reuse working services and components.
+
+Implement changes incrementally, preserving backward compatibility.
+
+If a dependency, API credential, or market-data endpoint is missing, report it explicitly and implement a functional interface with a visible configuration status.
+
+Never silently replace real market data with simulated data.
+
+==================================================
+MODULE 2: DSE MARKET DATA ENGINE
+==================================================
+
+Use the existing DSE data source first.
+
+Primary reference:
+https://www.dse.com.bd/
+
+Historical market data must come from authorized, accessible sources or user-imported CSV files.
+
+Required daily data:
+
+- Trading date
+- Stock ticker
+- Company name
+- Trading category
+- Opening price
+- Highest price
+- Lowest price
+- Closing price
+- Previous close
+- Traded quantity
+- Traded value
+- Number of trades
+- Corporate action data where available
+- Last updated timestamp
+- Data provider/source identifier
+
+Store data by ticker AND trading date.
+
+Use Asia/Dhaka timezone.
+
+Obtain official DSE trading sessions and holidays from a reliable current source or admin configuration.
+
+Refresh frequency:
+- During actual market sessions: request data every 60 seconds where permitted.
+- During market closure: display the latest confirmed trading-session data.
+- If the provider is delayed: clearly label the delay.
+- If a public feed has a slower refresh rate: respect its limits.
+
+Use a single shared polling service, not separate polling requests for every stock or viewer.
+
+Prevent duplicate requests, overlapping jobs, and unnecessary Gemini API calls.
+
+IMPORTANT DAILY UPDATE FIX:
+
+Each trading date must have its own OHLCV records.
+
+When a new trading session begins:
+- Detect the new trading date.
+- Initialize the new session correctly.
+- Fetch today's available OHLCV.
+- Never show yesterday's OHLCV under today's date.
+- Never overwrite previous trading-day historical records.
+- Update today's high and low as valid new observations arrive.
+- Do not treat missing current prices as zero.
+- Maintain correct market status and data freshness.
+
+If today's data is unavailable, show:
+
+"Current trading-session data unavailable. Showing the most recent confirmed session."
+
+Include a data-quality and feed-health dashboard.
+
+==================================================
+MODULE 3: AUTOMATIC DSE UNIVERSE SCANNER
+==================================================
+
+Scan every stock supported by the authorized market-data provider.
+
+Default preference:
+A-Category shares.
+
+Allow category filtering.
+
+Exclude or flag:
+- Suspended stocks
+- Stocks without sufficient history
+- Extremely illiquid shares
+- Stale market data
+- Invalid or incomplete OHLCV
+- Extraordinary corporate actions not yet adjusted
+- Stocks near relevant circuit limitations
+- Stocks with abnormal speculative activity
+
+Configurable stock filters:
+
+- Minimum average traded value
+- Minimum average volume
+- Minimum trading-history length
+- Price range
+- Category
+- Market-cap range where available
+- Trading-session availability
+
+Do not interpret A-Category status as proof of fundamental strength.
+
+==================================================
+MODULE 4: TECHNICAL INDICATOR ENGINE
+==================================================
+
+Calculate indicators in deterministic code using verified market data.
+
+Do not ask Gemini to calculate indicators from memory.
+
+INDICATOR 1: RSI (14)
+
+Use Wilder's RSI calculation.
+
+Preferred bullish range:
+50–65 and rising.
+
+Signals:
+- RSI crosses above 50
+- RSI rises for multiple sessions
+- RSI remains above 50
+- RSI enters overextended territory
+- Bearish divergence develops
+
+Use insufficient-history status when necessary.
+
+INDICATOR 2: MACD (12,26,9)
+
+MACD = EMA12 - EMA26
+Signal = EMA9(MACD)
+Histogram = MACD - Signal
+
+Detect:
+- Fresh bullish crossover
+- Bullish crossover within the last 1–3 completed sessions
+- MACD histogram increasing
+- MACD crossing above zero
+- Bearish crossover
+- Momentum divergence
+
+Distinguish completed-candle crossovers from intraday provisional crossovers.
+
+Never label an unfinished crossover as confirmed.
+
+INDICATOR 3: RELATIVE VOLUME
+
+Daily RVOL =
+Today's volume / average volume of the previous 20 completed trading sessions.
+
+For intraday alerts, use time-of-day normalized volume when timestamped intraday history is available.
+
+Do not compare early-session cumulative volume directly with a full-day average and claim an equivalent RVOL.
+
+Thresholds:
+- RVOL below 1: weak participation
+- RVOL 1–1.5: normal/moderate
+- RVOL 1.5–2: increased activity
+- RVOL above 2: strong activity
+- RVOL above 3: unusual activity requiring verification
+
+INDICATOR 4: OBV
+
+Calculate On-Balance Volume using closing-price direction and trading volume.
+
+Identify:
+- Rising OBV
+- Falling OBV
+- OBV breakout
+- Price/OBV bullish divergence
+- Price/OBV bearish divergence
+
+INDICATOR 5: MOVING AVERAGES
+
+Calculate:
+- EMA9
+- EMA20
+- EMA21
+- EMA50
+- EMA200
+
+Show:
+- Price versus EMA20
+- Price versus EMA50
+- EMA9/EMA21 crossover
+- EMA20 slope
+- Long-term trend status
+
+INDICATOR 6: ATR
+
+Calculate ATR(14) using Wilder's method.
+
+Use ATR to evaluate:
+- Volatility
+- Logical stop-loss distance
+- Realistic price movement
+- Position sizing
+- Volatility-adjusted targets
+
+INDICATOR 7: VOLUME SPREAD ANALYSIS
+
+Evaluate:
+- Wide-range bullish candles
+- High-volume reversals
+- Climactic volume
+- Low-volume tests
+- Upthrust patterns
+- Failed breakouts
+- Absorption-like activity where supported
+
+Treat VSA interpretations as probabilistic clues, not confirmed institutional transactions.
+
+INDICATOR 8: PRICE STRUCTURE
+
+Calculate:
+- 20-session highest high
+- 30-session highest high
+- 50-session highest high
+- Recent swing highs and lows
+- Support
+- Resistance
+- Breakout level
+- Retest level
+- Trendline zones when robustly measurable
+
+Use prior completed sessions to calculate breakout reference levels, excluding the current signal candle.
+
+==================================================
+MODULE 5: 100-POINT BULLISH RANKING
+==================================================
+
+Create the following scoring model:
+
+A. Volume and RVOL: 20 points
+B. MACD: 15 points
+C. RSI: 15 points
+D. Breakout and price action: 20 points
+E. OBV and trend strength: 10 points
+F. Fundamental quality: 10 points
+G. Liquidity and risk controls: 10 points
+
+TOTAL: 100 POINTS
+
+SCORING DETAILS:
+
+A. VOLUME: 20
+
+- RVOL >= 2: 10
+- RVOL >= 1.5 and < 2: 6
+- RVOL >= 1 and < 1.5: 3
+- Otherwise: 0
+
+Additional points:
+- Volume increasing over multiple sessions: 5
+- Confirmed volume-supported price move: 5
+
+B. MACD: 15
+
+- Fresh bullish crossover: 7
+- Histogram positive and strengthening: 4
+- MACD above zero: 4
+
+C. RSI: 15
+
+- RSI 50–65: 8
+- RSI rising over the latest completed sessions: 4
+- No significant bearish RSI divergence: 3
+
+D. PRICE ACTION: 20
+
+- Confirmed resistance breakout: 10
+- Strong closing-position within candle: 5
+- Successful support retest OR bullish price structure: 5
+
+E. OBV AND TREND: 10
+
+- OBV rising: 5
+- Price above EMA20 with supportive trend: 5
+
+F. FUNDAMENTALS: 10
+
+- Positive and improving earnings quality: 4
+- Acceptable leverage and cash generation: 3
+- No major unresolved adverse disclosure: 3
+
+G. LIQUIDITY AND RISK: 10
+
+- Acceptable trading liquidity: 4
+- Valid stop-loss and minimum 1:2 reward/risk: 4
+- No material price-data or execution warning: 2
+
+SCORING RULES:
+
+- No double counting within a subcategory.
+- Cap category scores at their stated maximum.
+- Do not give points for unknown information.
+- Preserve "Missing Data" separately from a genuine failed condition.
+- Assign data-coverage percentage.
+- Do not classify a stock as confirmed bullish if critical market data is missing.
+
+CLASSIFICATION:
+
+85–100: STRONG BREAKOUT CANDIDATE
+75–84: CONFIRMED BULLISH CANDIDATE
+60–74: EARLY BULLISH / WATCHLIST
+Below 60: WEAK / AVOID NEW ENTRY
+
+These are experimental screening labels.
+
+Do not describe this score as a calibrated probability of profit.
+
+Make the scoring weights configurable and support backtest-based optimization.
+
+==================================================
+MODULE 6: BULL-TRAP DETECTION ENGINE
+==================================================
+
+Build a separate risk detection system.
+
+Identify warnings such as:
+
+1. Price breaks resistance but closes below it.
+2. Breakout happens with weak relative volume.
+3. Price increases while OBV declines.
+4. Bearish RSI divergence occurs.
+5. MACD momentum weakens.
+6. Breakout is followed by immediate reversal.
+7. Price is excessively extended above EMA20.
+8. Very large upper candle wick.
+9. Unusually high volume with weak closing position.
+10. Sharp price rise without credible supporting information.
+11. Inadequate liquidity or poor execution conditions.
+12. Repeated failed breakout attempts.
+13. Broad-market weakness conflicts with the signal.
+14. Trading near upper circuit restrictions.
+
+Create a 0–100 Bull-Trap Risk Score:
+
+0–24: LOW
+25–49: MODERATE
+50–74: HIGH
+75–100: EXTREME
+
+Use documented, configurable weights.
+
+High or extreme risk must block automatic "Buy Candidate" classification unless an explicit, auditable override rule is satisfied.
+
+Do not present the risk score as a statistically calibrated probability unless validated against historical outcomes.
+
+Show the exact reasons for each warning.
+
+Examples:
+
+"Warning: Price broke resistance but finished below the breakout level."
+
+"Warning: Relative volume is insufficient."
+
+"Warning: Bearish OBV divergence."
+
+"Warning: Signal is provisional because today's candle is incomplete."
+
+==================================================
+MODULE 7: HISTORICAL BACKTESTING ENGINE
+==================================================
+
+Build a real historical simulation module.
+
+Supported periods:
+- 6 months
+- 1 year
+- 2 years
+- 3 years
+- Custom
+
+Import historical OHLCV from authorized data or CSV.
+
+Historical data requirements:
+- Correct chronological ordering
+- Corporate-action adjustment handling
+- Missing-trading-day handling
+- Suspensions
+- Market holidays
+- Adequate indicator warm-up period
+
+Avoid look-ahead bias.
+
+Every backtest signal must use only information actually available at the signal time.
+
+DEFAULT STRATEGY:
+
+Entry signal:
+- RSI between 50 and 65 and rising
+- Fresh bullish MACD crossover
+- RVOL >= 1.5, preferably >= 2
+- Rising OBV
+- Price above EMA20
+- Confirmed breakout or bullish retest
+- Risk/reward at least 1:2
+- No high bull-trap risk
+
+Simulated execution:
+- Completed daily signals execute no earlier than the next available trading session.
+- Use a stated open-price or limit-order execution model.
+- Account for unfilled orders, trading limits, slippage, brokerage fees, applicable charges, and execution uncertainty.
+- Use Bangladesh-specific fees as configurable inputs.
+- Apply conservative assumptions when both stop and target are touched in the same daily candle without intraday path data.
+
+Holding periods:
+- 5 sessions
+- 7 sessions
+- 10 sessions
+- 15 sessions
+
+Exit conditions:
+- Profit target reached
+- Stop-loss reached
+- Maximum holding period reached
+- Optional technical reversal
+
+BACKTEST METRICS:
+
+- Total signals
+- Executed trades
+- Win rate
+- Loss rate
+- Average net return
+- Median net return
+- Profit factor
+- Maximum drawdown
+- Average holding period
+- Average winning trade
+- Average losing trade
+- Expectancy per trade
+- Total net return
+- Number of false breakouts
+- Breakout success rate
+- Result by stock category
+- Result by market regime
+- Sample size
+- Confidence interval where appropriate
+
+Use a chronological train/validation/test split.
+
+Use rolling walk-forward testing.
+
+Do not tune parameters on the final test set.
+
+Account for delisted and suspended stocks where historical data exists to reduce survivorship bias.
+
+Calculate historical outcomes separately for:
+- Early bullish signals
+- Confirmed breakouts
+- Strong breakouts
+- Breakout-and-retest setups
+
+Display the actual number of historical examples.
+
+Never fabricate a win rate.
+
+If insufficient data:
+"Historical sample insufficient for a reliable estimate."
+
+==================================================
+MODULE 8: ENTRY, TARGET AND STOP-LOSS ENGINE
+==================================================
+
+Generate trade plans from verified prices and quantitative rules.
+
+ENTRY METHODS:
+
+1. Breakout entry:
+A validated price level above resistance.
+
+2. Retest entry:
+An entry zone around previously broken resistance that is acting as support.
+
+3. Momentum entry:
+Only when price, volume, MACD and RSI conditions remain aligned.
+
+STOP-LOSS:
+
+Use the more appropriate of:
+- Confirmed invalidation/support level
+- ATR-based stop
+- Recent swing-low structure
+
+Include a small configurable buffer where appropriate.
+
+Never automatically force a 2–3% stop if normal volatility requires more room.
+
+If the required stop is too far away for the user's risk limit, reject the trade.
+
+TARGETS:
+
+Calculate targets using:
+- Next significant resistance
+- Measured move from the prior price range
+- ATR-based expected-move scenarios
+- Historical conditional forward-return distributions
+- Minimum reward/risk requirement
+
+Display:
+
+ENTRY PRICE:
+Entry zone or trigger level.
+
+STOP-LOSS:
+Price and percentage distance.
+
+TARGET 1:
+Conservative level.
+
+TARGET 2:
+Higher-risk level.
+
+HOLDING PERIOD:
+5–7 or 10–15 trading sessions.
+
+HISTORICAL ESTIMATE:
+Use comparable historical setups.
+
+SUCCESS ESTIMATE:
+Only display a numeric probability if calibrated using sufficient out-of-sample historical cases.
+
+PRICE FORECASTING:
+
+Use:
+- Historical conditional returns
+- Volatility
+- Momentum strength
+- Support/resistance
+- Market regime
+- Prior similar breakout behavior
+
+Calculate separate forward-return distributions for:
+- 5 sessions
+- 7 sessions
+- 10 sessions
+- 15 sessions
+
+Show:
+- Median scenario
+- Lower scenario
+- Upper scenario
+- Historical target-hit frequency
+- Sample size
+- Model uncertainty
+
+Do not claim a stock WILL reach a target.
+
+Never create a fake target simply to satisfy a 5–10% desired profit.
+
+If no qualifying opportunity exists, show:
+"NO QUALIFIED TRADE TODAY."
+
+==================================================
+MODULE 9: AI FORECASTING AND EXPLANATION
+==================================================
+
+Use deterministic indicator calculations and backtesting for quantitative outputs.
+
+Use Gemini only for:
+- Explaining technical results
+- Summarizing screened candidates
+- Interpreting available company disclosures
+- Explaining major risk factors
+- Comparing trade setups
+- Producing readable daily reports
+
+Do not allow Gemini to invent missing data or override risk rules.
+
+Ground every explanation in structured market data supplied by the backend.
+
+Require Gemini to return structured JSON matching a validated schema.
+
+Required fields:
+- ticker
+- analysis_date
+- data_timestamp
+- market_status
+- data_source
+- data_quality
+- latest_verified_price
+- RSI
+- MACD
+- signal_line
+- histogram
+- RVOL
+- OBV_trend
+- EMA20
+- EMA50
+- ATR14
+- breakout_level
+- breakout_status
+- bullish_score
+- bull_trap_risk_score
+- score_explanation
+- trade_eligibility
+- suggested_entry_zone
+- stop_loss
+- target_1
+- target_2
+- risk_reward_ratio
+- historical_win_rate_if_validated
+- historical_sample_size
+- expected_holding_period
+- forecast_scenarios
+- warnings
+
+Use null for unavailable numerical values.
+
+==================================================
+MODULE 10: DASHBOARD AND USER INTERFACE
+==================================================
+
+Retain the existing dashboard design and add these tabs:
+
+TAB 1: MARKET OVERVIEW
+- DSEX market status
+- Overall market breadth where available
+- Total securities scanned
+- Qualified bullish candidates
+- Market data freshness
+- Top turnover
+- Volume spikes
+
+TAB 2: TOP 10 BULLISH STOCKS
+Sortable table:
+- Rank
+- Ticker
+- Last price
+- Price change %
+- RSI
+- MACD
+- RVOL
+- OBV trend
+- Bullish score
+- Bull-trap risk
+- Breakout status
+
+TAB 3: TOP 3 SWING TRADE CANDIDATES
+For every qualifying candidate show:
+- Ticker
+- Latest price
+- Entry zone
+- Target 1
+- Target 2
+- Stop-loss
+- Expected trading sessions
+- Risk/reward
+- Bullish score
+- Bull-trap risk
+- Historical evidence
+
+Show fewer than three stocks if only fewer than three qualify.
+
+TAB 4: MACD + RSI CROSSOVER SCANNER
+Identify:
+- Fresh crossover
+- RSI crossing above 50
+- Rising histogram
+- Higher-than-normal trading volume
+
+TAB 5: CONFIRMED BREAKOUT SCANNER
+Display:
+- Resistance
+- Current price
+- Volume confirmation
+- Breakout candle
+- Retest status
+- Confirmation state
+
+TAB 6: BULL-TRAP WATCHLIST
+List high-risk securities and their warning reasons.
+
+TAB 7: HISTORICAL BACKTEST LAB
+Let users:
+- Choose a stock
+- Choose date range
+- Change thresholds
+- Backtest a strategy
+- Examine trade history
+- View performance metrics
+- Export results
+
+TAB 8: STOCK DETAIL ANALYSIS
+Show:
+- Candlestick chart
+- Volume chart
+- RSI chart
+- MACD chart
+- OBV chart
+- EMA overlays
+- Support/resistance
+- Previous signals
+- Historical breakout behavior
+- Fundamental disclosures
+
+TAB 9: ALERTS AND NOTIFICATIONS
+Configure:
+- Bullish crossover alerts
+- Score above 85 alerts
+- Strong breakout alerts
+- Bull-trap alerts
+- Daily top-three summary
+- Data failure alerts
+
+TAB 10: SETTINGS AND DATA HEALTH
+Configure:
+- Provider status
+- API integration
+- Scan schedule
+- Timezone
+- Indicator thresholds
+- Risk settings
+- Notification destinations
+- Fee assumptions
+- Gemini model and cost limits
+
+Use responsive layouts for mobile, tablet, and desktop.
+
+Add Bangla and English language support if feasible without disrupting existing UI.
+
+==================================================
+MODULE 11: NOTIFICATION ENGINE
+==================================================
+
+Preserve existing Telegram and email integrations.
+
+Support:
+- Dashboard notification
+- Telegram Bot API
+- Email via configured provider
+
+User-configurable notification recipients.
+
+Alert events:
+1. RSI crosses above 50.
+2. Fresh bullish MACD crossover.
+3. RVOL exceeds threshold.
+4. Bullish score reaches 85.
+5. Breakout confirmed.
+6. Bull-trap warning.
+7. Signal invalidated.
+8. Daily summary ready.
+
+Use actual event-based alerts.
+
+Do not repeatedly send the same alert for every 60-second refresh.
+
+Maintain:
+- Alert history
+- Deduplication
+- Delivery status
+- Retry policy
+- Error messages
+
+Send alerts through backend services only.
+
+Keep API credentials and recipient configuration secure.
+
+Daily report:
+Target 11:00 AM Asia/Dhaka on an eligible trading day.
+
+Clearly distinguish provisional intraday signals from confirmed closing-session signals.
+
+Do not claim notifications work until successfully tested.
+
+==================================================
+MODULE 12: FREE-TIER AND COST OPTIMIZATION
+==================================================
+
+Preferred operating budget: $0/month.
+
+Use:
+- Existing project resources
+- Free/open-source indicator libraries where appropriate
+- Deterministic TypeScript/JavaScript computations
+- Local caching
+- Incremental database updates
+- Shared data polling
+- Gemini only when explanation is needed
+
+Do not send complete historical datasets to Gemini for every stock or refresh.
+
+Perform bulk scanning locally or on the backend.
+
+Send only top qualifying candidates to Gemini for natural-language interpretation.
+
+Implement:
+- AI call quota
+- Daily AI request cap
+- Response caching
+- Batch processing where supported
+- Token limits
+- Retry/backoff
+- Manual AI analysis option
+- Cost monitoring
+
+Prevent runaway API usage.
+
+Do not claim external hosting, licensed market feeds, email delivery, or Telegram services are permanently free.
+
+If a feature requires a paid service, provide a genuinely usable free alternative or clearly mark it unavailable.
+
+Never silently enable paid infrastructure.
+
+==================================================
+MODULE 13: TESTING AND QUALITY ASSURANCE
+==================================================
+
+Create automated tests for:
+
+1. RSI calculation.
+2. MACD crossover detection.
+3. RVOL calculation.
+4. Intraday normalized RVOL.
+5. OBV calculation.
+6. EMA calculations.
+7. ATR calculation.
+8. Breakout confirmation.
+9. Bull-trap detection.
+10. 100-point score totals.
+11. Missing-data handling.
+12. Historical backtesting.
+13. Look-ahead bias prevention.
+14. Corporate-action adjustments.
+15. Stop-loss and target logic.
+16. Backtest fee/slippage handling.
+17. Daily trading-date rollover.
+18. Market-close behavior.
+19. API failures.
+20. Telegram/email alert deduplication.
+21. Notification failures.
+22. Duplicate data prevention.
+23. Gemini unavailable/disabled state.
+24. Responsive UI.
+25. Existing feature regression.
+
+Include tests covering:
+- Empty stock-history data.
+- Zero trading volume.
+- Suspended stocks.
+- Incomplete daily candles.
+- Both stop and target touched within a daily OHLC bar.
+- Sudden market gaps.
+- Trading holidays.
+- Data-provider interruptions.
+
+Separate real market data from test fixtures.
+
+Use synthetic fixtures only in automated tests or clearly labeled demo mode.
+
+==================================================
+MODULE 14: IMPLEMENTATION ORDER
+==================================================
+
+PHASE 1:
+Audit current application and preserve existing functionality.
+
+PHASE 2:
+Repair data ingestion, datewise OHLCV and caching.
+
+PHASE 3:
+Build and test deterministic technical indicators.
+
+PHASE 4:
+Implement the 100-point ranking model.
+
+PHASE 5:
+Add breakout confirmation and bull-trap detection.
+
+PHASE 6:
+Build historical backtesting.
+
+PHASE 7:
+Add trade planning and forward-return scenarios.
+
+PHASE 8:
+Connect Gemini explanations and structured responses.
+
+PHASE 9:
+Create responsive dashboard tabs.
+
+PHASE 10:
+Integrate notifications and verify delivery.
+
+PHASE 11:
+Run complete functional and regression tests.
+
+PHASE 12:
+Prepare the application for publishing.
+
+==================================================
+FINAL DELIVERABLES
+==================================================
+
+Implement working source code within the current project.
+
+Provide:
+
+1. An updated application dashboard.
+2. Working DSE stock scanner.
+3. Correct RSI, MACD, RVOL and OBV.
+4. 100-point bullish ranking.
+5. Historical backtesting engine.
+6. Bull-trap risk detection.
+7. Entry/target/stop-loss engine.
+8. 5–7 and 10–15-session analysis.
+9. Top 10 stock ranking.
+10. Up to three qualified swing candidates.
+11. Telegram and email integration.
+12. Reliable market-data refresh.
+13. Datewise OHLCV records.
+14. Automated tests and results.
+15. Cost-usage controls.
+16. List of remaining configuration requirements.
+17. Publish-readiness report.
+
+For every feature report one of:
+- Implemented and tested
+- Implemented but not verified
+- Blocked by missing configuration/data
+- Not implemented
+
+Do not mark a feature complete unless its tests or actual runtime behavior confirm it.
+
+SUCCESS CONDITION:
+
+The existing DSE Smart Analyst AI app correctly scans available DSE securities, uses verified market data, identifies bullish setups, rejects risky false breakouts, calculates risk-controlled trade plans, and explains each result.
+
+It must not recommend purchases using stale, invented, or incomplete market information.
+
+The primary objective is better evidence-based trade selection and risk management, not guaranteed profit.
+
+NOW:
+Inspect my existing app and implement these improvements incrementally.
+
+Preserve existing working features.
+
+Begin with the project audit and Phase 1, then proceed through the implementation phases, verifying each phase before proceeding.

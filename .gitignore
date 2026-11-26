@@ -1,0 +1,17 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Cloudflare / Wrangler
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+
+# Local DSE price cache (rebuilt automatically)
+.dse-historical-prices*.json
+.dse-recommendations.json

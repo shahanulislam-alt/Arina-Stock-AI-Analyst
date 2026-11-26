@@ -1,0 +1,20 @@
+# OPTIONAL fallback. Only needed if DSE blocks Cloudflare's servers, so the Worker cannot fetch data itself.
+# Runs the scraper from a GitHub runner and pushes real DSE data to your app. Manual start only.
+# (GitHub's scheduler is not reliable enough for per-minute data; for live use run the scraper on a small VPS
+#  or your PC: see README_CLOUDFLARE.md.)
+name: Push DSE data now (fallback)
+on:
+  workflow_dispatch:
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python scripts/dse_live_scraper.py
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          SCRAPER_API_KEY: ${{ secrets.SCRAPER_API_KEY }}

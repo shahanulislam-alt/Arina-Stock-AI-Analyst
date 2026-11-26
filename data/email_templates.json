@@ -1,0 +1,12 @@
+{
+  "approval": {
+    "subject": "🎉 Welcome to ARINA DSE Smart Analyst AI! Your Account Has Been {{status}}",
+    "body": "Dear {{userName}},\n\nCongratulations! Your subscription / account registration request ({{requestId}}) for ARINA DSE Smart Analyst AI has been {{status}} by the platform administrator.\n\nAccount Status: {{status}}\nMembership Tier: {{tier}} ({{planName}})\nAdministrator Notes: {{adminNotes}}\nAuthorization Time: {{bstTime}}\n\nYou can now log in and access all live Dhaka Stock Exchange technical tools, market intelligence, and the Next-Day OLHC Price Idea Engine:\n{{loginUrl}}\n\nIf you have any questions or require support, please contact our administration desk at {{adminEmail}}.\n\nWarm regards,\nARINA DSE Smart Analyst AI Team\nDhaka Stock Exchange, Bangladesh"
+  },
+  "rejection": {
+    "subject": "⚠️ Notice: Your ARINA Platform Request Has Been {{status}}",
+    "body": "Dear {{userName}},\n\nThank you for your interest in ARINA DSE Smart Analyst AI.\n\nWe would like to inform you that your request ({{requestId}}) has been {{status}} by the platform administrator.\n\nStatus: {{status}}\nReason / Administrator Notes:\n{{adminNotes}}\nDate & Time: {{bstTime}}\n\nIf you believe this decision was made in error or if you wish to provide additional verification details, please reply to this email at {{adminEmail}} or contact our hotline (+8801913509446).\n\nSincerely,\nARINA Platform Administration\nDhaka Stock Exchange, Bangladesh"
+  },
+  "lastUpdatedBst": "11/9/2026, 7:48:22 PM BST",
+  "updatedBy": "admin@arinaplatform.com"
+}

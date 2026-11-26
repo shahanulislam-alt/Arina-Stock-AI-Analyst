@@ -1,0 +1,4 @@
+# Local secrets for `wrangler dev`. Copy to .dev.vars (git-ignored).
+SCRAPER_API_KEY=change-me
+GEMINI_API_KEY=
+OPENAI_API_KEY=

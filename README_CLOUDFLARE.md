@@ -1,0 +1,114 @@
+# Deploying Arina Stock AI Analyst on Cloudflare
+
+The app runs as **one Cloudflare Worker**:
+
+- the React app is served from static assets (`dist/`)
+- the Express API runs in the Worker (`src/worker.ts`)
+- a **Cron Trigger** fetches real DSE data every minute during the session and stores it in **KV**
+
+> **You need the Workers Paid plan (about USD 5/month).** Starting the analytics for ~430 stocks takes about
+> 1 second of CPU, far above the Free plan's per-request CPU limit. Check Cloudflare's current limits page.
+
+## One-time setup (about 15 minutes)
+
+1. **Create a Cloudflare account** and subscribe to Workers Paid.
+2. Install and log in:
+   ```bash
+   npm install
+   npx wrangler login
+   ```
+3. **Create the KV namespace** and paste the printed `id` into `wrangler.jsonc` (`kv_namespaces[0].id`):
+   ```bash
+   npx wrangler kv namespace create STATE
+   ```
+4. **Set secrets** (each command asks you to type the value):
+   ```bash
+   npx wrangler secret put SCRAPER_API_KEY     # long random string, also used by scripts/dse_live_scraper.py
+   npx wrangler secret put GEMINI_API_KEY
+   npx wrangler secret put OPENAI_API_KEY      # optional
+   ```
+5. **Build and deploy:**
+   ```bash
+   npm run cf:deploy
+   ```
+6. **Check it works:** open `https://arina-stock-ai-analyst.<your-subdomain>.workers.dev/api/health`.
+   `lastFetchError` should be `null` after the first market-hours minute. Outside market hours you can trigger
+   the fetch yourself: Cloudflare dashboard -> Workers -> your Worker -> Triggers -> Cron -> *Trigger*.
+
+
+## Why "Sync failed ... HTTP 405" happens
+
+The Sync button sends `POST /api/dse/sync-live`. If the site is served as **static files only** (for example a
+Cloudflare *Pages* project, or a Worker that only has the `assets` setting), the host refuses POST requests and answers
+`405 Method Not Allowed` with an HTML page, which the app reports as "non-JSON (HTTP 405)".
+Fix: deploy this repo as a **Worker** (`wrangler.jsonc` has `main`, the cron and the KV binding):
+
+- From your PC: `npm run cf:deploy`, or
+- From the Cloudflare dashboard: **Workers & Pages -> Create -> Import a repository** (a *Worker*, not *Pages*).
+  Build command `npm run build`, deploy command `npx wrangler deploy`. Delete the old Pages project and the old
+  `workers/` + `wrangler.toml` files if they are still in your repo (this version replaces them).
+
+To confirm it is fixed, open `https://<your-domain>/api/health`: it must return JSON.
+
+## Connect arinaplatform.com (registered at Porkbun)
+
+1. Cloudflare dashboard -> **Add a site** -> `arinaplatform.com` -> Free plan.
+2. Cloudflare shows two nameservers. At Porkbun: Domain -> **Authoritative Nameservers** -> replace with those two.
+3. When Cloudflare shows the site as *Active*: Worker -> **Settings -> Domains & Routes -> Add -> Custom domain**
+   and add `arinaplatform.com` and `www.arinaplatform.com`.
+4. Delete the old Vercel DNS records (the `CNAME` to `cname.vercel-dns-0.com`).
+
+## Automatic deploys from GitHub
+
+Cloudflare dashboard -> Workers -> your Worker -> **Settings -> Builds -> Connect to Git**. Build command
+`npm run build`, deploy command `npx wrangler deploy`. Every push to `main` deploys.
+
+## IMPORTANT: DSE may block Cloudflare
+
+Cloudflare's servers are not guaranteed to be allowed by DSE. Test early: after step 5, look at `/api/health`.
+If `lastFetchError` mentions HTTP 403/blocked, use the **external scraper**, which runs on a machine DSE
+accepts (your PC, a small VPS or a scheduled GitHub Action) and pushes data to your Worker:
+
+```bash
+pip install requests
+export APP_URL=https://arinaplatform.com
+export SCRAPER_API_KEY=<same value as the secret>
+python scripts/dse_live_scraper.py --loop
+```
+
+You can also set `DSE_API_BASES` (a Worker variable) to a proxy/mirror of the DSE API.
+
+## Real price history (needed for the MACD Indication tab)
+
+The GitHub Action **Update DSE history** (`.github/workflows/dse-history.yml`) runs this every trading day
+and commits the file; Cloudflare then redeploys. If DSE blocks GitHub's servers the Action fails harmlessly
+and you can run the script on your own PC instead.
+
+Without real history the app has one real candle per stock and fills the rest with generated padding
+(flagged `synthetic`, and the dashboard says so). To fix that, once:
+
+```bash
+pip install bdshare pandas
+python scripts/import_dse_history.py 120
+git add public/data/dse-history.json && git commit -m "data: real DSE history" && git push
+```
+
+## Local testing
+
+```bash
+npm run dev            # Node + Vite, the same Express app
+npm run cf:dev         # real Workers runtime (workerd) on http://localhost:8787
+curl "http://localhost:8787/cdn-cgi/handler/scheduled"   # run the cron job by hand (needs: wrangler dev --test-scheduled)
+npm run lint && npm test
+```
+
+## Known limits on Cloudflare
+
+- **Live push (SSE) is off.** Workers cannot broadcast to open connections across instances. The browser
+  polls `/api/dse/data` every 60 seconds instead (this already existed in the app).
+- **Subscriptions** (requests + approved users) are stored in KV as one JSON document. Fine for a small user
+  base; move to D1 if you grow. Concurrent admin edits are last-write-wins.
+- **Email via SMTP (nodemailer)** is not verified on Workers. Prefer an HTTP email API (Resend, Brevo, ...)
+  for production.
+- **Admin routes are not authenticated** (see CHANGES_AND_FINDINGS.md, "Security"). Protect them with
+  Cloudflare Access before you accept real payments.

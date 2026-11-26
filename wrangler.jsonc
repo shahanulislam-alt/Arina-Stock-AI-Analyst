@@ -1,0 +1,41 @@
+{
+  // Arina Stock AI Analyst on Cloudflare Workers.
+  // Deploy with:  npm run build && npx wrangler deploy
+  "name": "arina-stock-ai-analyst",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // The React app (output of `vite build`) is served from here. Only API calls reach the Worker code.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health", "/_health", "/ping"]
+  },
+
+  // The bundled universe CSV is imported as text.
+  "rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
+
+  // DSE data is fetched on a schedule (UTC). DSE trades Sun-Thu 10:00-14:30 Dhaka (= 04:00-08:30 UTC).
+  "triggers": {
+    "crons": [
+      "* 4-8 * * SUN-THU",   // every minute during the session (a little past close)
+      "30 9 * * SUN-THU"     // 15:30 Dhaka: pick up the final end-of-day figures
+    ]
+  },
+
+  // Latest DSE snapshot, feed status and subscription data live here.
+  // No "id" on purpose: Wrangler (4.45+) creates the KV namespace automatically on the first deploy
+  // and reuses it afterwards. If you prefer to create it by hand, add:  "id": "<your-namespace-id>"
+  "kv_namespaces": [
+    { "binding": "STATE" }
+  ],
+
+  // Non-secret settings. Secrets (API keys, SMTP password...) are set with `wrangler secret put`.
+  "vars": {
+    "NODE_ENV": "production"
+  },
+
+  "observability": { "enabled": true }
+}
