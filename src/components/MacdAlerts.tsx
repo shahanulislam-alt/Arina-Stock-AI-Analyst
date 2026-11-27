@@ -34,6 +34,7 @@ function saveSeen(seen: Set<string>) {
 
 export interface MacdAlertsState {
   signals: MacdSignal[];
+  companies: DseCompanyData[];
   buyCount: number;
   sellCount: number;
   coverage: { ready: number; total: number; maxRealCandles: number };
@@ -72,9 +73,7 @@ export function useMacdAlerts(companies: DseCompanyData[]): MacdAlertsState {
     if (seenRef.current === null) seenRef.current = loadSeen();
     const seen = seenRef.current;
 
-    // Alert only for events that formed on the latest candle and have not been alerted before.
     const fresh = signals.filter((s) => s.ageSessions === 0 && !seen.has(signalKey(s)));
-    // Remember everything currently active so older events never alert later.
     let changed = false;
     for (const s of signals) {
       const k = signalKey(s);
@@ -141,6 +140,7 @@ export function useMacdAlerts(companies: DseCompanyData[]): MacdAlertsState {
 
   return {
     signals,
+    companies,
     buyCount: signals.filter((s) => s.side === 'BUY').length,
     sellCount: signals.filter((s) => s.side === 'SELL').length,
     coverage,
