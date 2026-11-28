@@ -25,15 +25,14 @@
     ]
   },
 
-  // Latest DSE snapshot, feed status and subscription data live here.
-  // No "id" on purpose: Wrangler (4.45+) creates the KV namespace automatically on the first deploy
-  // and reuses it afterwards. If you prefer to create it by hand, add:  "id": "<your-namespace-id>"
+  // Reuse the existing KV namespace. Do not auto-provision a duplicate.
+  // It stores DSE snapshots, feed status, and subscription data.
   "kv_namespaces": [
-  {
-    "binding": "STATE",
-    "id": "e950495aafa24b0ea54073050dbf6c8b"
-  }
-],
+    {
+      "binding": "STATE",
+      "id": "e950495aafa24b0ea54073050dbf6c8b"
+    }
+  ],
 
   // Non-secret settings. Secrets (API keys, SMTP password...) are set with `wrangler secret put`.
   "vars": {
