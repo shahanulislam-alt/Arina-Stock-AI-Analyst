@@ -15,6 +15,10 @@ npm run dev               # http://localhost:3000
 npm run lint && npm test
 ```
 
+## Data provider setup
+
+The server-side DSE feed is already configured. See [MARKET_DATA_SETUP.md](MARKET_DATA_SETUP.md) for local setup, DSE host configuration, Cloudflare guidance, and the current StockNow integration status. StockNow is not currently a configured API provider; connect it only after confirming its official API contract and usage terms.
+
 ## Deploy (Cloudflare Worker)
 
 Follow [README_CLOUDFLARE.md](README_CLOUDFLARE.md). Short version: `npm run cf:deploy`.
@@ -26,7 +30,7 @@ Follow [README_CLOUDFLARE.md](README_CLOUDFLARE.md). Short version: `npm run cf:
 ## MACD Indication tab
 
 - **Green BUY**: MACD line crosses above its signal line, or the histogram stops falling and starts rising while still negative (early warning).
-- **Red SELL**: MACD crosses below the signal line, or the histogram stops rising and starts falling while still positive.
+- **Red SELL**: MACD crosses below its signal line, or the histogram stops rising and starts falling while still positive.
 - Alerts pop up as green/red cards (and optional browser notifications) the first time a signal appears.
 - MACD(12, 26, 9) on **real** daily closes only. It needs at least 37 real sessions per stock, so run the history import once:
 
