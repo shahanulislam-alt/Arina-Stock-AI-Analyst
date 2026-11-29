@@ -89,6 +89,43 @@ export interface ReasoningExecutionResult {
  * 4. Quaternary: gpt-4o (Chat Completions fallback)
  * Automatically falls back to deterministic emulation if quota is exhausted or client unavailable.
  */
+async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; responseJson?: boolean }, startTime: number, reason: string): Promise<ReasoningExecutionResult | null> {
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  if (!groqKey) return null;
+  try {
+    const groqClient = new OpenAI({ apiKey: groqKey, baseURL: 'https://groq.com' });
+    const sysMsg = params.systemPrompt || 'You are an elite institutional equity research analyst for the Dhaka Stock Exchange (DSE).';
+    const payload: any = {
+      model: process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile',
+      messages: [
+        { role: 'system', content: sysMsg },
+        { role: 'user', content: params.prompt },
+      ],
+      temperature: 0.3,
+    };
+    if (params.responseJson) {
+      payload.response_format = { type: 'json_object' };
+    }
+    const completion = await groqClient.chat.completions.create(payload);
+    const text = completion.choices?.[0]?.message?.content || '';
+    if (!text) return null;
+    return {
+      text,
+      telemetry: {
+        model: completion.model || 'llama-3.3-70b-versatile',
+        reasoningEffort: 'high',
+        apiProtocol: 'chat_completions',
+        executionLatencyMs: Date.now() - startTime,
+        totalTokens: completion.usage?.total_tokens,
+        isFallback: true,
+        fallbackReason: reason,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function executeOpenAiReasoningRequest(params: {
   prompt: string;
   systemPrompt?: string;
@@ -99,6 +136,7 @@ export async function executeOpenAiReasoningRequest(params: {
 
   // If quota is exhausted or on cooldown, immediately return deterministic result
   if (isOpenAiQuotaExhausted()) {
+    const groqRes = await tryGroqFallback(params, startTime, 'OpenAI quota exhausted (429). Running on Groq.'); if (groqRes) return groqRes;
     return {
       text: '',
       telemetry: {
@@ -114,6 +152,7 @@ export async function executeOpenAiReasoningRequest(params: {
 
   const client = getOpenAiClient();
   if (!client) {
+    const groqRes = await tryGroqFallback(params, startTime, 'OpenAI key unavailable. Running on Groq.'); if (groqRes) return groqRes;
     return {
       text: '',
       telemetry: {
@@ -312,6 +351,7 @@ export async function executeOpenAiReasoningRequest(params: {
     if (isQuotaExhaustionError(err)) {
       recordOpenAiQuotaExhaustion();
     }
+    const groqRes = await tryGroqFallback(params, startTime, 'OpenAI failed. Running on Groq.'); if (groqRes) return groqRes;
     return {
       text: '',
       telemetry: {
