@@ -102,7 +102,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
         'Content-Type': 'application/json', 'User-Agent': 'ArinaStockAnalyst/1.0'
       },
       body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
+        model: 'gpt-4o-mini',
         messages: [
           { role: 'system', content: sysMsg },
           { role: 'user', content: params.prompt }
@@ -120,7 +120,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
     return {
       text,
       telemetry: {
-        model: data.model || 'llama-3.3-70b-versatile',
+        model: data.model || 'gpt-4o-mini',
         reasoningEffort: 'high',
         apiProtocol: 'chat_completions',
         executionLatencyMs: Date.now() - startTime,
@@ -372,4 +372,5 @@ export async function executeOpenAiReasoningRequest(params: {
     };
   }
 }
+
 
