@@ -102,7 +102,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
         'Content-Type': 'application/json', 'User-Agent': 'ArinaStockAnalyst/1.0'
       },
       body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
+        model: selectedModel,
         messages: [
           { role: 'system', content: sysMsg },
           { role: 'user', content: params.prompt }
