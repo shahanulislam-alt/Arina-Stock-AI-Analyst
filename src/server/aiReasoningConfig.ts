@@ -99,7 +99,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + groqKey,
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json', 'User-Agent': 'ArinaStockAnalyst/1.0'
       },
       body: JSON.stringify({
         model: 'llama-3.3-70b-versatile',
@@ -112,7 +112,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
     });
     if (!res.ok) {
       const errText = await res.text();
-      return { text: '', telemetry: { model: 'groq-err-' + res.status, reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: errText.slice(0, 150) } };
+      return { text: '', telemetry: { model: 'groq-err-' + res.status, reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: (errText || ('empty-body | cf-ray:' + res.headers.get('cf-ray') + ' | server:' + res.headers.get('server'))).slice(0, 180) } };
     }
     const data: any = await res.json();
     const text = data?.choices?.at(0)?.message?.content || '';
