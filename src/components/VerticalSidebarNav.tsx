@@ -25,7 +25,8 @@ export type TabType =
   | 'vsa-tracker'
   | 'scanner'
   | 'bullish-scanner'
-  | 'rsi-macd-scanner'
+  | 'rsi-macd-scanner', 'sbm-10'
+  | 'sbm-10'
   | 'macd-signals'
   | 'potential-bullish-candidate'
   | 'ai-notifications'
@@ -79,7 +80,7 @@ export const VerticalSidebarNav: React.FC<VerticalSidebarNavProps> = ({
     ['overview', 'candlestick', 'long-term', 'orderbook'].includes(t.id)
   );
   const scannerTabs = tabs.filter((t) =>
-    ['vsa-tracker', 'scanner', 'bullish-scanner', 'potential-bullish-candidate', 'rsi-macd-scanner', 'macd-signals', 'technical', 'fundamental'].includes(t.id)
+    ['vsa-tracker', 'scanner', 'bullish-scanner', 'potential-bullish-candidate', 'rsi-macd-scanner', 'sbm-10', 'macd-signals', 'technical', 'fundamental'].includes(t.id)
   );
   const strategyTabs = tabs.filter((t) =>
     ['ai-breakout-predictor', 'olhc-predictor', 'bullish', 'swing', 'intraday', 'backtest'].includes(t.id)

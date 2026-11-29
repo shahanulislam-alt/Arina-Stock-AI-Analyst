@@ -21,6 +21,7 @@ import { MarketOverviewView } from './components/MarketOverviewView.js';
 import { CompanyScannerView } from './components/CompanyScannerView.js';
 import { BullishStockScannerView } from './components/BullishStockScannerView.js';
 import { RsiMacdBullishScannerView } from './components/RsiMacdBullishScannerView.js';
+import { Sbm10View } from './components/Sbm10View.js';
 import { MacdSignalsView } from './components/MacdSignalsView.js';
 import { MacdAlertToasts, useMacdAlerts } from './components/MacdAlerts.js';
 import { AiPriceProfitNotificationsView } from './components/AiPriceProfitNotificationsView.js';
@@ -418,7 +419,7 @@ export default function App() {
               };
               saveCurrentUser(updatedUser, true);
               setCurrentUser(updatedUser);
-              showNotification(`🎉 Congratulations! Your subscription has been authorized & approved by Shahanul Islam. All terminal features are now unlocked!`, 'success');
+              showNotification(`ðŸŽ‰ Congratulations! Your subscription has been authorized & approved by Shahanul Islam. All terminal features are now unlocked!`, 'success');
             }
           }
         } catch (e) {
@@ -481,14 +482,15 @@ export default function App() {
     { id: 'vsa-tracker', label: t('tabVsaTracker', 'VSA & Syndicate Tracker'), icon: <ShieldAlert className="w-4 h-4 text-cyan-400" />, badge: 'SMART MONEY', isPremium: true, featureTitle: 'VSA & Syndicate Volume Manipulation Tracker' },
     { id: 'scanner', label: t('tabScanner', 'All-Company Scanner'), icon: <Search className="w-4 h-4" />, badge: `${companies.length}`, isPremium: true, featureTitle: 'All-Company Market Scanner' },
     { id: 'bullish-scanner', label: t('tabBullishScanner', 'Bullish Stock Scanner'), icon: <TrendingUp className="w-4 h-4" />, badge: '100-PT', isPremium: true, featureTitle: '100-Point Bullish Algorithm Scanner' },
-    { id: 'rsi-macd-scanner', label: 'RSI 50–60 + MACD Scanner', icon: <TrendingUp className="w-4 h-4 text-cyan-400" />, badge: 'RSI 50-60', isPremium: true, featureTitle: 'RSI 50–60 + MACD Bullish Crossover & RVOL Scanner' },
-    { id: 'macd-signals', label: 'MACD Indication', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: `${macdAlerts.buyCount}▲ ${macdAlerts.sellCount}▼`, isPremium: true, featureTitle: 'MACD Indication: green BUY when MACD turns up, red SELL when it turns down' },
+    { id: 'rsi-macd-scanner', label: 'RSI 50â€“60 + MACD Scanner', icon: <TrendingUp className="w-4 h-4 text-cyan-400" />, badge: 'RSI 50-60', isPremium: true, featureTitle: 'RSI 50â€“60 + MACD Bullish Crossover & RVOL Scanner' },
+      { id: 'sbm-10', label: 'Sustained Bullish Momentum (SBM-10)', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: 'SBM-10', isPremium: true, featureTitle: 'Sustained Bullish Momentum (SBM-10) 7–10 Day Scanner' },
+    { id: 'macd-signals', label: 'MACD Indication', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: `${macdAlerts.buyCount}â–² ${macdAlerts.sellCount}â–¼`, isPremium: true, featureTitle: 'MACD Indication: green BUY when MACD turns up, red SELL when it turns down' },
     { id: 'potential-bullish-candidate', label: 'Potential Bullish Stock Candidate', icon: <Award className="w-4 h-4 text-amber-400" />, badge: 'SETUP TAB', isPremium: true, featureTitle: 'Potential Bullish Stock Candidate Screener (RSI 50-60 & MACD Setups)' },
     { id: 'ai-notifications', label: 'AI Price & Profit Alerts (10%-15%)', icon: <Bell className="w-4 h-4 text-emerald-400" />, badge: 'AI NOTIFICATIONS', isPremium: true, featureTitle: 'AI Price & Profit Notifications with Buyer/Seller Dominance Analysis' },
     { id: 'technical', label: t('tabTechnical', 'Technical Analysis'), icon: <LineChart className="w-4 h-4" />, isPremium: true, featureTitle: 'Technical Indicators & RSI Alerts' },
     { id: 'fundamental', label: t('tabFundamental', 'Fundamental Quality'), icon: <FileSpreadsheet className="w-4 h-4" />, isPremium: true, featureTitle: 'Fundamental Balance Sheet Analysis' },
     { id: 'bullish', label: t('tabBullishSignals', 'Bull-Trap & Signals'), icon: <Award className="w-4 h-4" />, isPremium: true, featureTitle: 'Bull-Trap Defense & Scoring' },
-    { id: 'swing', label: t('tabSwing', 'Swing Trading (7–10D)'), icon: <Target className="w-4 h-4" />, badge: '5% & 10%', isPremium: true, featureTitle: 'Swing Trading Strategy (7-10 Days)' },
+    { id: 'swing', label: t('tabSwing', 'Swing Trading (7â€“10D)'), icon: <Target className="w-4 h-4" />, badge: '5% & 10%', isPremium: true, featureTitle: 'Swing Trading Strategy (7-10 Days)' },
     { id: 'intraday', label: t('tabIntraday', 'Intraday First-Hour'), icon: <Zap className="w-4 h-4" />, isPremium: true, featureTitle: 'Intraday First-Hour Momentum' },
     { id: 'backtest', label: t('tabBacktest', 'Historical Backtesting'), icon: <History className="w-4 h-4" />, isPremium: true, featureTitle: 'Historical Strategy Backtesting' },
     { id: 'schedule', label: t('tabAutomation', 'Automation & Notifications'), icon: <Calendar className="w-4 h-4" />, badge: 'TELEGRAM & EMAIL', isPremium: true, featureTitle: 'Automated Telegram & Email Notifications' },
@@ -692,6 +694,9 @@ export default function App() {
                 onOpenPayment={() => setIsPaymentModalOpen(true)}
               />
             )}
+          {activeTab === 'sbm-10' && (
+            <Sbm10View companies={companies} onSelectStock={handleSelectStock} />
+          )}
 
             {activeTab === 'macd-signals' && (
               <MacdSignalsView
@@ -806,7 +811,7 @@ export default function App() {
         </div>
 
         <p>
-          <strong className="text-white">DSE Smart Analyst AI (ARINA Pro)</strong> — Research & Decision-Support System for the Dhaka Stock Exchange (DSE), Bangladesh.
+          <strong className="text-white">DSE Smart Analyst AI (ARINA Pro)</strong> â€” Research & Decision-Support System for the Dhaka Stock Exchange (DSE), Bangladesh.
         </p>
         <p className="text-[11px] text-slate-500 max-w-4xl mx-auto">
           Official primary data source: <strong>https://www.dse.com.bd/</strong> | Time zone: <strong>Asia/Dhaka (BST)</strong>. Not financial advice. Past performance and scenario targets (+5% / +10%) do not guarantee future returns.
