@@ -115,7 +115,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
       return { text: '', telemetry: { model: 'groq-err-' + res.status, reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: errText.slice(0, 150) } };
     }
     const data: any = await res.json();
-    const text = data?.choices?.?.message?.content || '';
+    const text = data?.choices?.at(0)?.message?.content || '';
     if (!text) return null;
     return {
       text,
