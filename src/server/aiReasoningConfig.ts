@@ -121,7 +121,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
         fallbackReason: reason,
       },
     };
-  } catch {
+  } catch (groqErr) { console.error("Groq fallback error:", groqErr);
     return null;
   }
 }
