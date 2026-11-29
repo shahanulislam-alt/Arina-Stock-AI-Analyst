@@ -25,7 +25,7 @@ export type TabType =
   | 'vsa-tracker'
   | 'scanner'
   | 'bullish-scanner'
-  | 'rsi-macd-scanner', 'sbm-10'
+  | 'rsi-macd-scanner'
   | 'sbm-10'
   | 'macd-signals'
   | 'potential-bullish-candidate'
