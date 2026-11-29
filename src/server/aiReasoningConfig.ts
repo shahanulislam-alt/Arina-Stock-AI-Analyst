@@ -96,7 +96,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
     return null;
   }
   try {
-    const sysMsg = params.systemPrompt || 'You are an elite institutional equity research analyst for the Dhaka Stock Exchange (DSE).';
+    const baseSys = params.systemPrompt || 'You are an elite institutional equity research analyst for the Dhaka Stock Exchange (DSE).'; const sysMsg = params.responseJson ? (baseSys + ' Respond strictly in valid JSON format.') : baseSys;
     const body: any = {
       model: (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim(),
       messages: [
@@ -118,8 +118,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
     });
     if (!res.ok) {
       const errText = await res.text();
-      console.error('Groq HTTP error:', res.status, errText);
-      return null;
+      throw new Error('Groq HTTP ' + res.status + ': ' + errText.slice(0, 120));
     }
     const data: any = await res.json();
     const text = data?.choices?.[0]?.message?.content || '';
@@ -137,8 +136,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
       }
     };
   } catch (e) {
-    console.error('Groq fetch exception:', e);
-    return null;
+    return { text: '', telemetry: { model: 'groq-debug', reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: String(e) } };
   }
 }
 
