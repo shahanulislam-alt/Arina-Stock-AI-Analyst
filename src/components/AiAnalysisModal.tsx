@@ -120,7 +120,7 @@ export const AiAnalysisModal: React.FC<AiAnalysisModalProps> = ({
     }
   };
 
-  const handleFetchCurrent = (provider: AiProvider, code: string) => {
+  const handleFetchCurrent = (provider: any, code: string, force = false) => {
     if (provider === 'chatgpt') {
       fetchChatGptAnalysis(code);
     } else if (provider === 'gemini') {
@@ -140,11 +140,11 @@ export const AiAnalysisModal: React.FC<AiAnalysisModalProps> = ({
   const handleProviderChange = (provider: AiProvider) => {
     setSelectedProvider(provider);
     if (!stock) return;
-    if (provider === 'chatgpt' && !chatGptData) {
+    if (provider === 'chatgpt' && (!chatGptData || force)) {
       fetchChatGptAnalysis(stock.tradingCode);
-    } else if (provider === 'gemini' && !geminiText) {
+    } else if (provider === 'gemini' && (!geminiText || force)) {
       fetchGeminiAnalysis(stock.tradingCode);
-    } else if (provider === 'dual_consensus' && !dualAiData) {
+    } else if (provider === 'dual_consensus' && (!dualAiData || force)) {
       fetchDualAiComparison(stock.tradingCode);
     }
   };
@@ -582,7 +582,7 @@ export const AiAnalysisModal: React.FC<AiAnalysisModalProps> = ({
         {/* Footer */}
         <div className="flex items-center justify-between pt-3 border-t border-slate-800 text-xs">
           <button
-            onClick={() => handleFetchCurrent(selectedProvider, stock.tradingCode)}
+            onClick={() => handleFetchCurrent(selectedProvider, stock.tradingCode, true)}
             disabled={loading}
             className="flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300 font-medium transition cursor-pointer"
           >
