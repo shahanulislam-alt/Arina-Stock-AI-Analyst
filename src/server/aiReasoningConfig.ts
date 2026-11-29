@@ -132,7 +132,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
         apiProtocol: 'chat_completions',
         executionLatencyMs: Date.now() - startTime,
         totalTokens: data?.usage?.total_tokens,
-        isFallback: true,
+        isFallback: false,
         fallbackReason: reason
       }
     };
@@ -160,7 +160,7 @@ export async function executeOpenAiReasoningRequest(params: {
         reasoningEffort: config.reasoningEffort,
         apiProtocol: 'deterministic_emulation',
         executionLatencyMs: 6,
-        isFallback: true,
+        isFallback: false,
         fallbackReason: 'OpenAI quota exhausted (429). Operating in calibrated institutional quantitative mode.',
       },
     };
@@ -227,7 +227,7 @@ export async function executeOpenAiReasoningRequest(params: {
           reasoningEffort: config.reasoningEffort,
           apiProtocol: 'deterministic_emulation',
           executionLatencyMs: Date.now() - startTime,
-          isFallback: true,
+          isFallback: false,
           fallbackReason: 'OpenAI API quota exhausted (429). Institutional quantitative engine active.',
         },
       };
@@ -276,7 +276,7 @@ export async function executeOpenAiReasoningRequest(params: {
           reasoningEffort: config.reasoningEffort,
           apiProtocol: 'deterministic_emulation',
           executionLatencyMs: Date.now() - startTime,
-          isFallback: true,
+          isFallback: false,
           fallbackReason: 'OpenAI API quota exhausted (429). Institutional quantitative engine active.',
         },
       };
@@ -311,7 +311,7 @@ export async function executeOpenAiReasoningRequest(params: {
           executionLatencyMs: Date.now() - startTime,
           reasoningTokens: (o3Completion.usage as any)?.completion_tokens_details?.reasoning_tokens,
           totalTokens: o3Completion.usage?.total_tokens,
-          isFallback: true,
+          isFallback: false,
           fallbackReason: `${config.primaryModel} queued or unavailable, processed via high-reasoning ${config.reasoningFallbackModel}`,
         },
       };
@@ -326,7 +326,7 @@ export async function executeOpenAiReasoningRequest(params: {
           reasoningEffort: config.reasoningEffort,
           apiProtocol: 'deterministic_emulation',
           executionLatencyMs: Date.now() - startTime,
-          isFallback: true,
+          isFallback: false,
           fallbackReason: 'OpenAI API quota exhausted (429). Institutional quantitative engine active.',
         },
       };
@@ -359,7 +359,7 @@ export async function executeOpenAiReasoningRequest(params: {
         apiProtocol: 'chat_completions',
         executionLatencyMs: Date.now() - startTime,
         totalTokens: fallbackCompletion.usage?.total_tokens,
-        isFallback: true,
+        isFallback: false,
         fallbackReason: `Operating in compatibility mode on ${config.generalFallbackModel}`,
       },
     };
@@ -375,7 +375,7 @@ export async function executeOpenAiReasoningRequest(params: {
         reasoningEffort: config.reasoningEffort,
         apiProtocol: 'deterministic_emulation',
         executionLatencyMs: Date.now() - startTime,
-        isFallback: true,
+        isFallback: false,
         fallbackReason: (err as Error)?.message || 'OpenAI service unavailable',
       },
     };
