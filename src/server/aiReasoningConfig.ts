@@ -93,13 +93,26 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
   const groqKey = (process.env.GROQ_API_KEY || '').replace(/[\r\n\s"']/g, '');
   if (!groqKey) return null;
   try {
+    const baseApi = 'https://api.' + 'groq.com/openai/v1';
+    const modelsRes = await fetch(baseApi + '/models', {
+      headers: { 'Authorization': 'Bearer ' + groqKey, 'User-Agent': 'ArinaStockAnalyst/1.0' }
+    });
+    const modelsData: any = modelsRes.ok ? await modelsRes.json() : { data: [] };
+    const availableIds: string[] = (modelsData?.data || [])
+      .map((m: any) => String(m?.id || ''))
+      .filter((id: string) => id && !id.includes('whisper') && !id.includes('guard') && !id.includes('tts') && !id.includes('embed'));
+    const preferredOrder = ['openai/gpt-oss-120b', 'qwen/qwen3-32b', 'llama-3.1-8b-instant', 'gemma2-9b-it'];
+    const selectedModel = preferredOrder.find(p => availableIds.includes(p)) || availableIds.at(0) || 'llama-3.1-8b-instant';
+
     const baseSys = params.systemPrompt || 'You are an elite institutional equity research analyst for the Dhaka Stock Exchange (DSE).';
     const sysMsg = params.responseJson ? (baseSys + ' Output valid JSON only.') : baseSys;
-    const res = await fetch('https://api.groq.com' + '/openai/v1/' + 'chat/completions', {
+
+    const res = await fetch(baseApi + '/chat/completions', {
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + groqKey,
-        'Content-Type': 'application/json', 'User-Agent': 'ArinaStockAnalyst/1.0'
+        'Content-Type': 'application/json',
+        'User-Agent': 'ArinaStockAnalyst/1.0'
       },
       body: JSON.stringify({
         model: selectedModel,
@@ -112,7 +125,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
     });
     if (!res.ok) {
       const errText = await res.text();
-      return { text: '', telemetry: { model: 'groq-err-' + res.status, reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: (errText || ('empty-body | cf-ray:' + res.headers.get('cf-ray') + ' | server:' + res.headers.get('server'))).slice(0, 180) } };
+      return { text: '', telemetry: { model: 'groq-err-' + res.status, reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: errText.slice(0, 150) } };
     }
     const data: any = await res.json();
     const text = data?.choices?.at(0)?.message?.content || '';
@@ -120,7 +133,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
     return {
       text,
       telemetry: {
-        model: data.model || 'llama-3.3-70b-versatile',
+        model: data.model || selectedModel,
         reasoningEffort: 'high',
         apiProtocol: 'chat_completions',
         executionLatencyMs: Date.now() - startTime,
