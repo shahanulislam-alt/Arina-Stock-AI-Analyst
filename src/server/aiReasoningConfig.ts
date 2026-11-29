@@ -1,4 +1,4 @@
-﻿import OpenAI from 'openai';
+import OpenAI from 'openai';
 import { ReasoningEffortLevel, AiReasoningTelemetry } from '../types/aiProvider.js';
 
 let openaiClientInstance: OpenAI | null = null;
@@ -102,7 +102,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
         'Content-Type': 'application/json', 'User-Agent': 'ArinaStockAnalyst/1.0'
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'llama-3.3-70b-versatile',
         messages: [
           { role: 'system', content: sysMsg },
           { role: 'user', content: params.prompt }
@@ -120,7 +120,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
     return {
       text,
       telemetry: {
-        model: data.model || 'gpt-4o-mini',
+        model: data.model || 'llama-3.3-70b-versatile',
         reasoningEffort: 'high',
         apiProtocol: 'chat_completions',
         executionLatencyMs: Date.now() - startTime,
