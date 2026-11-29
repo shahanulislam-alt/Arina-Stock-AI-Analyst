@@ -90,38 +90,54 @@ export interface ReasoningExecutionResult {
  * Automatically falls back to deterministic emulation if quota is exhausted or client unavailable.
  */
 async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; responseJson?: boolean }, startTime: number, reason: string): Promise<ReasoningExecutionResult | null> {
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  if (!groqKey) return null;
+  const groqKey = (process.env.GROQ_API_KEY || (globalThis as any).GROQ_API_KEY || '').trim();
+  if (!groqKey) {
+    console.error('GROQ_API_KEY missing in environment');
+    return null;
+  }
   try {
-    const groqClient = new OpenAI({ apiKey: groqKey, baseURL: 'https://groq.com' });
     const sysMsg = params.systemPrompt || 'You are an elite institutional equity research analyst for the Dhaka Stock Exchange (DSE).';
-    const payload: any = {
-      model: process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile',
+    const body: any = {
+      model: (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim(),
       messages: [
         { role: 'system', content: sysMsg },
-        { role: 'user', content: params.prompt },
+        { role: 'user', content: params.prompt }
       ],
-      temperature: 0.3,
+      temperature: 0.3
     };
     if (params.responseJson) {
-      payload.response_format = { type: 'json_object' };
+      body.response_format = { type: 'json_object' };
     }
-    const completion = await groqClient.chat.completions.create(payload);
-    const text = completion.choices?.[0]?.message?.content || '';
+    const res = await fetch('https://api.://groq.com', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + groqKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error('Groq HTTP error:', res.status, errText);
+      return null;
+    }
+    const data: any = await res.json();
+    const text = data?.choices?.[0]?.message?.content || '';
     if (!text) return null;
     return {
       text,
       telemetry: {
-        model: completion.model || 'llama-3.3-70b-versatile',
+        model: data.model || 'llama-3.3-70b-versatile',
         reasoningEffort: 'high',
         apiProtocol: 'chat_completions',
         executionLatencyMs: Date.now() - startTime,
-        totalTokens: completion.usage?.total_tokens,
+        totalTokens: data?.usage?.total_tokens,
         isFallback: true,
-        fallbackReason: reason,
-      },
+        fallbackReason: reason
+      }
     };
-  } catch (groqErr) { console.error("Groq fallback error:", groqErr);
+  } catch (e) {
+    console.error('Groq fetch exception:', e);
     return null;
   }
 }
