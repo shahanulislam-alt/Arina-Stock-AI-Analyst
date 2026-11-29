@@ -90,38 +90,32 @@ export interface ReasoningExecutionResult {
  * Automatically falls back to deterministic emulation if quota is exhausted or client unavailable.
  */
 async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; responseJson?: boolean }, startTime: number, reason: string): Promise<ReasoningExecutionResult | null> {
-  const groqKey = (process.env.GROQ_API_KEY || (globalThis as any).GROQ_API_KEY || '').trim();
-  if (!groqKey) {
-    console.error('GROQ_API_KEY missing in environment');
-    return null;
-  }
+  const groqKey = (process.env.GROQ_API_KEY || '').replace(/[\r\n\s"']/g, '');
+  if (!groqKey) return null;
   try {
-    const baseSys = params.systemPrompt || 'You are an elite institutional equity research analyst for the Dhaka Stock Exchange (DSE).'; const sysMsg = params.responseJson ? (baseSys + ' Respond strictly in valid JSON format.') : baseSys;
-    const body: any = {
-      model: (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim(),
-      messages: [
-        { role: 'system', content: sysMsg },
-        { role: 'user', content: params.prompt }
-      ],
-      temperature: 0.3
-    };
-    if (params.responseJson) {
-      body.response_format = { type: 'json_object' };
-    }
-    const res = await fetch('https://api.://groq.com', {
+    const baseSys = params.systemPrompt || 'You are an elite institutional equity research analyst for the Dhaka Stock Exchange (DSE).';
+    const sysMsg = params.responseJson ? (baseSys + ' Output valid JSON only.') : baseSys;
+    const res = await fetch('https://groq.com', {
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + groqKey,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(body)
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        messages: [
+          { role: 'system', content: sysMsg },
+          { role: 'user', content: params.prompt }
+        ],
+        temperature: 0.3
+      })
     });
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error('Groq HTTP ' + res.status + ': ' + errText.slice(0, 120));
+      return { text: '', telemetry: { model: 'groq-err-' + res.status, reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: errText.slice(0, 150) } };
     }
     const data: any = await res.json();
-    const text = data?.choices?.[0]?.message?.content || '';
+    const text = data?.choices?.?.message?.content || '';
     if (!text) return null;
     return {
       text,
@@ -131,12 +125,11 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
         apiProtocol: 'chat_completions',
         executionLatencyMs: Date.now() - startTime,
         totalTokens: data?.usage?.total_tokens,
-        isFallback: false,
-        fallbackReason: reason
+        isFallback: false
       }
     };
   } catch (e) {
-    return { text: '', telemetry: { model: 'groq-debug', reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: String(e) } };
+    return { text: '', telemetry: { model: 'groq-catch', reasoningEffort: 'high', apiProtocol: 'chat_completions', executionLatencyMs: 0, isFallback: true, fallbackReason: String(e) } };
   }
 }
 
