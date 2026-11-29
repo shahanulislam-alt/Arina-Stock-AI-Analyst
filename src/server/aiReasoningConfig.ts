@@ -1,4 +1,4 @@
-import OpenAI from 'openai';
+﻿import OpenAI from 'openai';
 import { ReasoningEffortLevel, AiReasoningTelemetry } from '../types/aiProvider.js';
 
 let openaiClientInstance: OpenAI | null = null;
@@ -95,7 +95,7 @@ async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; 
   try {
     const baseSys = params.systemPrompt || 'You are an elite institutional equity research analyst for the Dhaka Stock Exchange (DSE).';
     const sysMsg = params.responseJson ? (baseSys + ' Output valid JSON only.') : baseSys;
-    const res = await fetch('https://groq.com' + '/openai/v1/' + 'chat/completions', {
+    const res = await fetch('https://api.groq.com' + '/openai/v1/' + 'chat/completions', {
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + groqKey,
@@ -372,3 +372,4 @@ export async function executeOpenAiReasoningRequest(params: {
     };
   }
 }
+
