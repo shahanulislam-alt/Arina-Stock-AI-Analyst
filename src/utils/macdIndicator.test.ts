@@ -22,7 +22,7 @@ test('requires only completed valid daily bars and flags missing, stale, and ins
   const enough = dailyCandles(50);
   enough[49].date = '2026-02-19';
   const today = { ...enough[49], date: '2026-02-20', volume: 99_999 };
-  const stale = dailyCandles(50, '2026-01-01');
+  const stale = dailyCandles(50, '2025-12-01');
   const result = scanMacdIndicator([
     makeCompany('TODAY', [...enough, today]),
     makeCompany('MISSING', []),
