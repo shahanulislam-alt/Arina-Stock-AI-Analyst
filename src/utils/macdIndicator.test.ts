@@ -27,7 +27,7 @@ test('requires only completed valid daily bars and flags missing, stale, and ins
     makeCompany('TODAY', [...enough, today]),
     makeCompany('MISSING', []),
     makeCompany('STALE', stale),
-    makeCompany('SHORT', dailyCandles(10)),
+    makeCompany('SHORT', dailyCandles(10, '2026-02-10')),
   ], now);
 
   assert.equal(result.missing, 1);
