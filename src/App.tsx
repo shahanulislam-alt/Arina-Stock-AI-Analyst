@@ -42,7 +42,7 @@ import { AiAnalysisModal } from './components/AiAnalysisModal.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { DseCompanyData, MarketOverviewData } from './types/dse.js';
 import { UserProfile } from './types/auth.js';
-import { getCurrentUser, clearCurrentUser } from './utils/authStorage.js';
+import { getCurrentUser, clearCurrentUser, saveCurrentUser } from './utils/authStorage.js';
 import { buildMarketOverview, buildSeedDatabase } from './data/dseSeedData.js';
 import { ShieldAlert } from 'lucide-react';
 
