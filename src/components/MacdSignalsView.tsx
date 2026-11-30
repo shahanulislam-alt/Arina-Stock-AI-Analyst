@@ -57,7 +57,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
 
       <section className="overflow-hidden rounded-2xl border border-slate-700 bg-slate-900/80">
         <div className="overflow-x-auto">
-          <table className="hidden w-full min-w-[1000px] border-collapse text-left text-[11px] xl:table">
+          <table className="hidden w-full min-w-[1000px] border-collapse text-left text-[11px] 2xl:table">
             <thead className="bg-slate-950/80 text-[11px] uppercase tracking-wide text-slate-400">
               <tr>
                 <th className="px-2 py-3">Symbol</th>
@@ -108,7 +108,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
           </table>
         </div>
 
-        <div className="grid gap-3 p-3 sm:grid-cols-2 xl:hidden">
+        <div className="grid gap-3 p-3 sm:grid-cols-2 2xl:hidden">
           {rows.map((row) => (
             <article key={row.code} className="min-w-0 rounded-xl border border-slate-700/80 bg-slate-950/60 p-3">
               <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-2">
