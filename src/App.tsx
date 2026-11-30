@@ -15,6 +15,7 @@ import {
   X,
   TrendingUp,
   Bell,
+  Sparkles,
 } from 'lucide-react';
 import { Header } from './components/Header.js';
 import { MarketOverviewView } from './components/MarketOverviewView.js';
