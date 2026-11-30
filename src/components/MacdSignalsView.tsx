@@ -39,7 +39,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               Data quality: {scan.missing} missing, {scan.stale} stale (older than 7 calendar days), and {scan.insufficient} with insufficient completed daily history.
-              {' '}Those records are not used to confirm a setup. Today's potentially incomplete bar is excluded.
+              {' '}Those records are not used to confirm a setup. Only verified, completed daily bars are used.
             </div>
           </div>
         )}
@@ -57,36 +57,36 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
 
       <section className="overflow-hidden rounded-2xl border border-slate-700 bg-slate-900/80">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] border-collapse text-left text-xs">
+          <table className="hidden w-full min-w-[1000px] border-collapse text-left text-[11px] xl:table">
             <thead className="bg-slate-950/80 text-[11px] uppercase tracking-wide text-slate-400">
               <tr>
-                <th className="px-3 py-3">Symbol</th>
-                <th className="px-3 py-3 text-right">Close</th>
-                <th className="px-3 py-3 text-right">MACD</th>
-                <th className="px-3 py-3 text-right">Signal</th>
-                <th className="px-3 py-3 text-right">Histogram</th>
-                <th className="px-3 py-3 text-right">Volume</th>
-                <th className="px-3 py-3 text-right">10-session volume high</th>
-                <th className="px-3 py-3">Status</th>
-                <th className="px-3 py-3">Data date</th>
+                <th className="px-2 py-3">Symbol</th>
+                <th className="px-2 py-3 text-right">Close</th>
+                <th className="px-2 py-3 text-right">MACD</th>
+                <th className="px-2 py-3 text-right">Signal</th>
+                <th className="px-2 py-3 text-right">Histogram</th>
+                <th className="px-2 py-3 text-right">Volume</th>
+                <th className="px-2 py-3 text-right">10-session volume high</th>
+                <th className="px-2 py-3">Status</th>
+                <th className="px-2 py-3">Data date</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
               {rows.map((row) => (
                 <tr key={row.code} className="text-slate-200 hover:bg-slate-800/60">
-                  <td className="px-3 py-3">
+                  <td className="px-2 py-3">
                     <button type="button" onClick={() => onSelectStock(row.code)} className="font-mono font-bold text-cyan-300 hover:text-cyan-200">
                       {row.code}
                     </button>
                     <div className="mt-0.5 max-w-40 truncate text-[10px] text-slate-500">{row.name}</div>
                   </td>
-                  <td className="px-3 py-3 text-right font-mono">৳{number(row.close)}</td>
-                  <td className="px-3 py-3 text-right font-mono">{number(row.macd, 4)}</td>
-                  <td className="px-3 py-3 text-right font-mono">{number(row.signal, 4)}</td>
-                  <td className="px-3 py-3 text-right font-mono">{number(row.histogram, 4)}</td>
-                  <td className="px-3 py-3 text-right font-mono">{volume(row.volume)}</td>
-                  <td className="px-3 py-3 text-right font-mono">{volume(row.volumeHigh10)}</td>
-                  <td className="px-3 py-3">
+                  <td className="px-2 py-3 text-right font-mono">৳{number(row.close)}</td>
+                  <td className="px-2 py-3 text-right font-mono">{number(row.macd, 4)}</td>
+                  <td className="px-2 py-3 text-right font-mono">{number(row.signal, 4)}</td>
+                  <td className="px-2 py-3 text-right font-mono">{number(row.histogram, 4)}</td>
+                  <td className="px-2 py-3 text-right font-mono">{volume(row.volume)}</td>
+                  <td className="px-2 py-3 text-right font-mono">{volume(row.volumeHigh10)}</td>
+                  <td className="px-2 py-3">
                     <div className="flex flex-col items-start gap-1">
                       <span className={`rounded px-2 py-1 font-semibold ${row.status === 'Confirmed Crossover' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-cyan-500/15 text-cyan-200'}`}>
                         {row.status}
@@ -94,7 +94,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
                       {row.breakoutConfirmed && <span className="rounded bg-amber-500/15 px-2 py-1 font-semibold text-amber-200">Breakout Confirmed</span>}
                     </div>
                   </td>
-                  <td className="px-3 py-3 font-mono text-slate-400">{row.dataDate}</td>
+                  <td className="px-2 py-3 font-mono text-slate-400">{row.dataDate}</td>
                 </tr>
               ))}
               {rows.length === 0 && (
@@ -106,6 +106,46 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="grid gap-3 p-3 sm:grid-cols-2 xl:hidden">
+          {rows.map((row) => (
+            <article key={row.code} className="min-w-0 rounded-xl border border-slate-700/80 bg-slate-950/60 p-3">
+              <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-2">
+                <div className="min-w-0">
+                  <button type="button" onClick={() => onSelectStock(row.code)} className="font-mono text-sm font-bold text-cyan-300 hover:text-cyan-200">
+                    {row.code}
+                  </button>
+                  <div className="truncate text-xs text-slate-500">{row.name}</div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Close</div>
+                  <div className="font-mono text-sm text-white">৳{number(row.close)}</div>
+                </div>
+              </div>
+
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                <div><dt className="text-[10px] uppercase tracking-wide text-slate-500">MACD</dt><dd className="font-mono text-slate-200">{number(row.macd, 4)}</dd></div>
+                <div><dt className="text-[10px] uppercase tracking-wide text-slate-500">Signal</dt><dd className="font-mono text-slate-200">{number(row.signal, 4)}</dd></div>
+                <div><dt className="text-[10px] uppercase tracking-wide text-slate-500">Histogram</dt><dd className="font-mono text-slate-200">{number(row.histogram, 4)}</dd></div>
+                <div><dt className="text-[10px] uppercase tracking-wide text-slate-500">Volume</dt><dd className="font-mono text-slate-200">{volume(row.volume)}</dd></div>
+                <div><dt className="text-[10px] uppercase tracking-wide text-slate-500">10-session volume high</dt><dd className="font-mono text-slate-200">{volume(row.volumeHigh10)}</dd></div>
+                <div><dt className="text-[10px] uppercase tracking-wide text-slate-500">Data date</dt><dd className="font-mono text-slate-400">{row.dataDate}</dd></div>
+              </dl>
+
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <span className={`rounded px-2 py-1 text-[11px] font-semibold ${row.status === 'Confirmed Crossover' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-cyan-500/15 text-cyan-200'}`}>
+                  {row.status}
+                </span>
+                {row.breakoutConfirmed && <span className="rounded bg-amber-500/15 px-2 py-1 text-[11px] font-semibold text-amber-200">Breakout Confirmed</span>}
+              </div>
+            </article>
+          ))}
+          {rows.length === 0 && (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-10 text-center text-sm text-slate-500 sm:col-span-2">
+              {scan.rows.length === 0 ? 'No stocks meet every confirmation rule using the available completed daily data.' : 'No setups match this search.'}
+            </div>
+          )}
         </div>
       </section>
 
