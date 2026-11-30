@@ -731,22 +731,24 @@ export function parseAmarStockCsvUniverse(csvContent: string, dataDate?: string)
  */
 type HistoryRow = [string, number, number, number, number, number, number];
 let realHistory: Record<string, HistoryRow[]> | null = null;
+let realHistoryAsOf: string | null = null;
 const MIN_REAL_CANDLES = 20;
 
-export function setRealHistory(file: { history?: Record<string, HistoryRow[]> } | null | undefined): void {
+export function setRealHistory(file: { asOf?: string; history?: Record<string, HistoryRow[]> } | null | undefined): void {
   const h = file?.history;
   realHistory = h && Object.keys(h).length > 0 ? h : null;
+  realHistoryAsOf = file?.asOf && /^\\d{4}-\\d{2}-\\d{2}$/.test(file.asOf) ? file.asOf : null;
 }
 
 function realHistoryFor(code: string, dataDate: string, csvCandle: Omit<OHLCV, 'date'>): OHLCV[] | null {
   const rows = realHistory?.[code];
   if (!rows || rows.length < MIN_REAL_CANDLES) return null;
   const candles: OHLCV[] = rows
-    .filter((r) => r[0] <= dataDate && r[4] > 0)
+    .filter((r) => (!realHistoryAsOf || r[0] <= realHistoryAsOf) && r[4] > 0)
     .map((r) => ({ date: r[0], open: r[1] || r[4], high: r[2] || r[4], low: r[3] || r[4], close: r[4], volume: r[5], turnover: r[6] }))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
   if (candles.length < MIN_REAL_CANDLES) return null;
-  // The CSV is a real session too: add it if the history does not already contain that date.
+  // Only append the CSV bar when it is newer than the available real history.
   if (candles[candles.length - 1].date < dataDate) candles.push({ date: dataDate, ...csvCandle });
   return candles;
 }
