@@ -11,12 +11,10 @@ import {
   LogIn,
   UserPlus,
   Shield,
-  Zap,
   KeyRound,
   ArrowLeft,
   Send,
   ExternalLink,
-  Sparkles,
 } from 'lucide-react';
 import { UserProfile } from '../types/auth.js';
 import {
@@ -359,7 +357,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {/* VIEW 1: SIGN IN */}
           {mode === 'signin' && (
             <div className="space-y-4">
-              <form onSubmit={handleSignIn} className="space-y-4">
+              <form onSubmit={handleSignIn} autoComplete="off" className="space-y-4">
               {/* Email */}
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1.5">
@@ -369,6 +367,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div className="relative">
                   <input
                     type="email"
+                    name="terminal-sign-in-email"
+                    autoComplete="off"
                     value={signInEmail}
                     onChange={(e) => setSignInEmail(e.target.value)}
                     placeholder="name@example.com"
@@ -401,6 +401,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div className="relative">
                   <input
                     type={showSignInPassword ? 'text' : 'password'}
+                    name="terminal-sign-in-password"
+                    autoComplete="off"
                     value={signInPassword}
                     onChange={(e) => setSignInPassword(e.target.value)}
                     placeholder="Enter password (min 6 characters)"
