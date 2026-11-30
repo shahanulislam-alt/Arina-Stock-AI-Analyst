@@ -51,3 +51,21 @@ test('does not confirm a candidate without strict 10-session volume expansion', 
   const result = scanMacdIndicator([makeCompany('NO-VOLUME', candles)], now);
   assert.equal(result.rows.length, 0);
 });
+test('includes a verified signal from today after the DSE close, but not during the session', () => {
+  const closes = [...Array(45).fill(100), 99, 99.2, 99.5, 100];
+  const candles = dailyCandles(closes.length).map((candle, index) => {
+    const close = closes[index];
+    return { ...candle, open: close - 0.2, high: close + 0.5, low: close - 0.5, close, volume: 1000 };
+  });
+  candles[candles.length - 1].date = '2026-02-19';
+  const today = { date: '2026-02-22', open: 100.5, high: 101.5, low: 100.1, close: 101, volume: 2000, synthetic: false };
+  const company = makeCompany('CLOSED-DAY-CROSS', [...candles, today]);
+
+  const beforeClose = scanMacdIndicator([company], new Date('2026-02-22T08:00:00Z')); // 14:00 BST
+  const afterClose = scanMacdIndicator([company], new Date('2026-02-22T09:00:00Z')); // 15:00 BST
+
+  assert.equal(beforeClose.rows.length, 0);
+  assert.equal(afterClose.rows.length, 1);
+  assert.equal(afterClose.rows[0].dataDate, '2026-02-22');
+  assert.equal(afterClose.rows[0].status, 'Confirmed Crossover');
+});
