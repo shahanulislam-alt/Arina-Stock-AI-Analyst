@@ -25,8 +25,6 @@ import {
   getRememberMeSetting,
   checkUserExists,
   resetUserPassword,
-  getOwnerProfile,
-  getAdminProfile,
 } from '../utils/authStorage.js';
 
 interface AuthModalProps {
@@ -47,8 +45,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [mode, setMode] = useState<AuthMode>(initialTab);
 
   // Sign In State
-  const [signInEmail, setSignInEmail] = useState<string>('admin@arinaplatform.com');
-  const [signInPassword, setSignInPassword] = useState<string>('Admin@2026!');
+  const [signInEmail, setSignInEmail] = useState<string>('');
+  const [signInPassword, setSignInPassword] = useState<string>('');
   const [rememberMe, setRememberMe] = useState<boolean>(() => getRememberMeSetting());
   const [showSignInPassword, setShowSignInPassword] = useState<boolean>(false);
 
@@ -254,13 +252,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }, 400);
   };
 
-  const handleDemoSignIn = () => {
-    setSignInEmail('shahanul.islam@gmail.com');
-    setSignInPassword('Dse@2026!');
-    setErrorMsg(null);
-    setSuccessMsg(null);
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
@@ -368,41 +359,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {/* VIEW 1: SIGN IN */}
           {mode === 'signin' && (
             <div className="space-y-4">
-              {/* 1-Click Admin & Owner VIP Quick Access */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const owner = getOwnerProfile();
-                    onSuccess(owner, 'Welcome back, Shahanul Islam! Owner privileges activated (Payment Not Required).');
-                    onClose();
-                  }}
-                  className="py-2.5 px-2.5 rounded-xl bg-gradient-to-r from-purple-700 via-indigo-700 to-purple-800 hover:from-purple-600 hover:to-indigo-600 text-white font-bold text-[11px] shadow-md border border-purple-400/30 transition flex items-center justify-center gap-1.5 group"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300 group-hover:scale-110 transition-transform shrink-0" />
-                  <span className="truncate">Owner Sign-In</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const admin = getAdminProfile();
-                    onSuccess(admin, 'Welcome back, Administrator! Platform Approval Authority activated.');
-                    onClose();
-                  }}
-                  className="py-2.5 px-2.5 rounded-xl bg-gradient-to-r from-cyan-700 via-teal-700 to-cyan-800 hover:from-cyan-600 hover:to-teal-600 text-white font-bold text-[11px] shadow-md border border-cyan-400/30 transition flex items-center justify-center gap-1.5 group"
-                >
-                  <Shield className="w-3.5 h-3.5 text-cyan-300 group-hover:scale-110 transition-transform shrink-0" />
-                  <span className="truncate">admin@arinaplatform.com</span>
-                </button>
-              </div>
-
-              <div className="relative flex items-center justify-center">
-                <div className="border-t border-slate-800 w-full"></div>
-                <span className="bg-slate-900 px-3 text-[10px] uppercase font-mono text-slate-500 tracking-wider">
-                  or standard credentials
-                </span>
-              </div>
-
               <form onSubmit={handleSignIn} className="space-y-4">
               {/* Email */}
               <div className="space-y-1">
@@ -460,7 +416,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               </div>
 
-              {/* Remember Me & Demo Fill */}
+              {/* Remember Me */}
               <div className="flex items-center justify-between text-xs pt-1">
                 <label className="flex items-center gap-2 cursor-pointer text-slate-300 select-none">
                   <input
@@ -472,14 +428,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <span className="text-[11px]">Remember Me</span>
                 </label>
 
-                <button
-                  type="button"
-                  onClick={handleDemoSignIn}
-                  className="text-[11px] text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1"
-                >
-                  <Zap className="w-3 h-3 text-cyan-400" />
-                  Quick Fill Demo
-                </button>
+
               </div>
 
               {/* Submit Button */}
