@@ -184,13 +184,6 @@ export async function authenticateUser(
 ): Promise<{ success: boolean; user?: UserProfile; error?: string; status?: string }> {
   const cleanEmail = email.trim().toLowerCase();
 
-  // Platform Admins: seamless login with lifetime access
-  if (isOwnerEmail(cleanEmail)) {
-    const adminUser = cleanEmail === ADMIN_EMAIL.toLowerCase() ? getAdminProfile() : getOwnerProfile();
-    saveCurrentUser(adminUser, rememberMe);
-    return { success: true, user: adminUser };
-  }
-
   const accounts = getRegisteredAccounts();
   const found = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
 
