@@ -31,6 +31,17 @@ function dhakaDate(now: Date): string {
   }).format(now);
 }
 
+function includeTodayAfterDseClose(now: Date): boolean {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Dhaka', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value;
+  const weekday = part('weekday');
+  const minutes = Number(part('hour')) * 60 + Number(part('minute'));
+  const isDseTradingDay = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(weekday || '');
+  return isDseTradingDay && minutes >= 14 * 60 + 30;
+}
+
 function isValidDailyCandle(candle: OHLCV): boolean {
   return !candle.synthetic && /^\d{4}-\d{2}-\d{2}$/.test(candle.date) &&
     [candle.open, candle.high, candle.low, candle.close, candle.volume].every(Number.isFinite) &&
@@ -39,11 +50,13 @@ function isValidDailyCandle(candle: OHLCV): boolean {
     candle.high >= candle.low;
 }
 
-function completedDailyCandles(company: DseCompanyData, today: string): OHLCV[] {
+function completedDailyCandles(company: DseCompanyData, today: string, includeToday: boolean): OHLCV[] {
   const byDate = new Map<string, OHLCV>();
   for (const candle of company.ohlcvHistory || []) {
-    // Exclude today's bar conservatively: the live feed may still be updating it intraday.
-    if (isValidDailyCandle(candle) && candle.date < today) byDate.set(candle.date, candle);
+    // Before the DSE close, today's bar may still be changing. After 14:30 BST on trading days,
+    // a verified real daily bar for today is complete and should be eligible for the scan.
+    const isCompletedDate = candle.date < today || (includeToday && candle.date === today);
+    if (isCompletedDate && isValidDailyCandle(candle)) byDate.set(candle.date, candle);
   }
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -54,6 +67,7 @@ export function scanMacdIndicator(
   now: Date = new Date(),
 ): MacdIndicatorScan {
   const today = dhakaDate(now);
+  const includeToday = includeTodayAfterDseClose(now);
   const rows: MacdIndicatorRow[] = [];
   let missing = 0;
   let stale = 0;
@@ -61,7 +75,7 @@ export function scanMacdIndicator(
 
   for (const company of companies) {
     if (company.category === 'Z') continue;
-    const candles = completedDailyCandles(company, today);
+    const candles = completedDailyCandles(company, today, includeToday);
     if (candles.length === 0) {
       missing++;
       continue;
