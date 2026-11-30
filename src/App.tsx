@@ -53,7 +53,7 @@ import { SubscriptionLockView } from './components/SubscriptionLockView.js';
 import { PaymentSubscriptionModal } from './components/PaymentSubscriptionModal.js';
 import { SubscriptionApprovalPanel } from './components/SubscriptionApprovalPanel.js';
 import { PaymentGatewayCheckoutView } from './components/PaymentGatewayCheckoutView.js';
-import { VerticalSidebarNav } from './components/VerticalSidebarNav.js';
+import { DashboardAccountLinks, VerticalSidebarNav } from './components/VerticalSidebarNav.js';
 import { PredictiveSwingAnalyzerView } from './components/PredictiveSwingAnalyzerView.js';
 import { NextDayOlhcAnalyzerView } from './components/NextDayOlhcAnalyzerView.js';
 import { MarketStatusIndicator } from './types/dse.js';
@@ -560,20 +560,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Platform Layout with Vertical Tabs Navigation */}
-      <div className="flex-1 w-full max-w-[1720px] mx-auto flex flex-col lg:flex-row gap-5 p-4 sm:p-6 items-start">
-        {/* Vertical Tabs Sidebar Navigation */}
-        <VerticalSidebarNav
-          tabs={tabs}
-          activeTab={activeTab}
-          onSelectTab={(tabId) => setActiveTab(tabId)}
-          isSubscribed={isSubscribed}
-          isOwner={isOwner}
-          currentUser={currentUser}
-        />
+      {/* Full-width dashboard navigation and active view */}
+      <div className="w-full flex-1 px-4 py-5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-[1880px] flex-col gap-5">
+          <VerticalSidebarNav
+            tabs={tabs}
+            activeTab={activeTab}
+            onSelectTab={(tabId) => setActiveTab(tabId)}
+            isSubscribed={isSubscribed}
+          />
 
-        {/* Main Content Area */}
-        <main className="flex-1 w-full min-w-0">
+          {/* Main Content Area */}
+          <main className="w-full min-w-0">
         {/* Unsubscribed / Unauthenticated Paywall: only Market Overview and Payment Gateway are accessible without active subscription */}
         {!isSubscribed && activeTab !== 'overview' && activeTab !== 'payment' ? (
           <SubscriptionLockView
@@ -778,8 +776,20 @@ export default function App() {
             )}
           </>
         )}
-      </main>
-    </div>
+          </main>
+        </div>
+      </div>
+
+      <div className="w-full px-4 pb-5 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-[1880px]">
+          <DashboardAccountLinks
+            tabs={tabs}
+            activeTab={activeTab}
+            onSelectTab={(tabId) => setActiveTab(tabId)}
+            isOwner={isOwner}
+          />
+        </div>
+      </div>
 
       {/* Footer with Administrator Contact Details */}
       <footer className="border-t border-slate-800 bg-slate-950/95 py-6 px-6 text-xs text-slate-400 text-center space-y-3">
