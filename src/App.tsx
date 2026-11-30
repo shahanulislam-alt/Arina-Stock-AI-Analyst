@@ -58,8 +58,8 @@ import { PredictiveSwingAnalyzerView } from './components/PredictiveSwingAnalyze
 import { NextDayOlhcAnalyzerView } from './components/NextDayOlhcAnalyzerView.js';
 import { MarketStatusIndicator } from './types/dse.js';
 import { throttledFetchWithBackoff } from './utils/apiClient.js';
-import { Lock, BarChart2, UserCheck, CreditCard, Mail, Phone, Sparkles } from 'lucide-react';
-import { saveCurrentUser, isOwnerEmail, getOwnerProfile } from './utils/authStorage.js';
+import { BarChart2, UserCheck, CreditCard, Mail, Phone } from 'lucide-react';
+import { isOwnerEmail } from './utils/authStorage.js';
 import { useLanguage } from './context/LanguageContext.js';
 
 type TabType =
@@ -342,13 +342,6 @@ export default function App() {
     showNotification('You have logged out of the terminal session.', 'info');
   };
 
-  const handleLoginAsOwner = () => {
-    const ownerUser = getOwnerProfile();
-    saveCurrentUser(ownerUser, true);
-    setCurrentUser(ownerUser);
-    showNotification('Owner VIP access granted. Payment not required.', 'success');
-  };
-
   const handleAuthSuccess = (user: UserProfile, message: string) => {
     setCurrentUser(user);
     showNotification(message, 'success');
@@ -434,28 +427,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, [currentUser?.email, isOwner]);
 
-  const handleActivateDemoPro = () => {
-    const upgradedUser: UserProfile = {
-      id: currentUser?.id || 'user-shahanul-01',
-      name: currentUser?.name || 'Shahanul Islam',
-      email: currentUser?.email || 'shahanul.islam@gmail.com',
-      createdAt: currentUser?.createdAt || new Date().toISOString(),
-      membershipTier: 'PRO',
-      membership: {
-        tier: 'PRO',
-        planName: 'Terminal Pro (Active)',
-        status: 'ACTIVE',
-        expiresAt: '2026-12-31T23:59:59.000Z',
-        amountBdt: 999,
-        paymentMethod: 'bKash',
-        transactionId: `BK-${Date.now().toString().slice(-8)}`,
-        paidAt: new Date().toISOString(),
-      },
-    };
-    saveCurrentUser(upgradedUser, true);
-    setCurrentUser(upgradedUser);
-    showNotification('DSE Terminal Pro Subscription Activated! All Facilities Unlocked.', 'success');
-  };
+
 
   const tabs: {
     id: TabType;
@@ -515,7 +487,6 @@ export default function App() {
         onOpenSchedule={() => setIsScheduleModalOpen(true)}
         onOpenPayment={() => setActiveTab('payment')}
         onOpenApprovals={() => setActiveTab('approvals')}
-        onLoginAsOwner={handleLoginAsOwner}
         isOwner={isOwner}
         nextUpdateSec={nextUpdateSec}
         marketStatusIndicator={marketStatusIndicator}
@@ -579,8 +550,6 @@ export default function App() {
             currentUser={currentUser}
             onOpenAuth={() => setIsAuthModalOpen(true)}
             onOpenPayment={() => setActiveTab('payment')}
-            onActivateDemoPro={handleActivateDemoPro}
-            onLoginAsOwner={handleLoginAsOwner}
           />
         ) : (
           <>
