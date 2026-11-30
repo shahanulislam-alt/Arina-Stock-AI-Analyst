@@ -70,11 +70,8 @@ export const VerticalSidebarNav: React.FC<VerticalSidebarNavProps> = ({
   className = '',
 }) => {
   const { t } = useLanguage();
-  // Keep more room for the active dashboard on compact desktop screens while
-  // leaving the full navigation one click away.
-  const [isCollapsed, setIsCollapsed] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 1440px)').matches
-  );
+  // Keep the tab names visible by default so desktop users can select views quickly.
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const activeTabItem = tabs.find((t) => t.id === activeTab) || tabs[0];
