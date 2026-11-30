@@ -737,7 +737,7 @@ const MIN_REAL_CANDLES = 20;
 export function setRealHistory(file: { asOf?: string; history?: Record<string, HistoryRow[]> } | null | undefined): void {
   const h = file?.history;
   realHistory = h && Object.keys(h).length > 0 ? h : null;
-  realHistoryAsOf = file?.asOf && /^\\d{4}-\\d{2}-\\d{2}$/.test(file.asOf) ? file.asOf : null;
+  realHistoryAsOf = file?.asOf && /^\d{4}-\d{2}-\d{2}$/.test(file.asOf) ? file.asOf : null;
 }
 
 function realHistoryFor(code: string, dataDate: string, csvCandle: Omit<OHLCV, 'date'>): OHLCV[] | null {
