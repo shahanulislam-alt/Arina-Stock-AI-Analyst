@@ -278,7 +278,7 @@ export default function App() {
   const handleSyncLive = async () => {
     setIsSyncing(true);
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 60_000);
+    const timer = window.setTimeout(() => controller.abort(), 120_000);
     try {
       const res = await fetch('/api/dse/sync-live', { method: 'POST', signal: controller.signal });
       const raw = await res.text();
@@ -307,7 +307,7 @@ export default function App() {
       const n = data.totalMarketQuotes ?? data.totalTrackedUpdated ?? data.companies?.length;
       showNotification(data.message || `Connected. ${n ?? ''} instruments.`);
     } catch (err: any) {
-      const msg = err?.name === 'AbortError' ? 'The server took too long to answer (60 s).' : err?.message || 'API unavailable';
+      const msg = err?.name === 'AbortError' ? 'The server took too long to answer (120 s).' : err?.message || 'API unavailable';
       showNotification(`Sync failed: ${msg}`, 'info');
     } finally {
       window.clearTimeout(timer);
