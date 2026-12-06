@@ -14,7 +14,7 @@
  *
  * Standard MACD(12, 26, 9) at full precision (no rounding), EMA seeded with the SMA.
  */
-import { DseCompanyData } from '../types/dse.js';
+import { DseCompanyData, OHLCV } from '../types/dse.js';
 
 export type MacdSide = 'BUY' | 'SELL';
 export type MacdSignalType = 'BUY_CROSS' | 'BUY_TURN' | 'SELL_CROSS' | 'SELL_TURN';
@@ -84,9 +84,47 @@ export function computeMacd(closes: number[], fast = FAST, slow = SLOW, signalPe
   return { macd, signal, hist };
 }
 
-/** Real (non-generated) candles of a company, oldest first. */
-export function realCandles(company: DseCompanyData) {
-  return (company.ohlcvHistory || []).filter((c) => !c.synthetic && Number.isFinite(c.close) && c.close > 0);
+export function dhakaDate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+export function isValidDailyCandle(candle: OHLCV): boolean {
+  if (!candle || candle.synthetic) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(candle.date)) return false;
+  if (Number.isNaN(Date.parse(`${candle.date}T00:00:00Z`))) return false;
+  if (![candle.open, candle.high, candle.low, candle.close, candle.volume].every(Number.isFinite)) {
+    return false;
+  }
+  return (
+    candle.open > 0 &&
+    candle.high > 0 &&
+    candle.low > 0 &&
+    candle.close > 0 &&
+    candle.volume >= 0 &&
+    candle.high >= Math.max(candle.open, candle.close) &&
+    candle.low <= Math.min(candle.open, candle.close) &&
+    candle.high >= candle.low
+  );
+}
+
+/** Real (non-generated), validated, deduplicated candles of a company, oldest first. */
+export function realCandles(
+  company: DseCompanyData,
+  options: { excludeToday?: boolean; today?: string } = {},
+): OHLCV[] {
+  const cutoff = options.excludeToday ? options.today || dhakaDate() : null;
+  const byDate = new Map<string, OHLCV>();
+  for (const candle of company.ohlcvHistory || []) {
+    if (!isValidDailyCandle(candle)) continue;
+    if (cutoff && candle.date >= cutoff) continue;
+    byDate.set(candle.date, candle);
+  }
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** How many stocks have enough real history for MACD (used to explain an empty list in the UI). */

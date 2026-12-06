@@ -11,6 +11,7 @@ import {
   calculateSuperTrend,
   calculateVWAP,
   calculateDonchianChannels,
+  calculateCMF,
 } from './indicators.js';
 import { calculateScore } from './scoring.js';
 import { generateSwingSetup } from './tradingEngine.js';
@@ -287,5 +288,44 @@ test('calculateSuperTrend, calculateVWAP, and calculateDonchianChannels compute 
   const st = calculateSuperTrend(mockBars, 10, 3);
   assert.equal(st.supertrend.length, 30);
   assert.equal(st.direction.length, 30);
+});
+
+test('calculateCMF computes bounded positive/negative flow and null when insufficient or zero volume', () => {
+  const shortBars: OHLCV[] = Array.from({ length: 10 }, (_, i) => ({
+    date: `2026-01-${String(i + 1).padStart(2, '0')}`,
+    open: 100,
+    high: 105,
+    low: 95,
+    close: 104,
+    volume: 1000,
+  }));
+  const cmfShort = calculateCMF(shortBars, 20);
+  assert.ok(cmfShort.every((v) => v === null));
+
+  const bullishBars: OHLCV[] = Array.from({ length: 22 }, (_, i) => ({
+    date: `2026-01-${String(i + 1).padStart(2, '0')}`,
+    open: 100,
+    high: 110,
+    low: 95,
+    close: 108,
+    volume: 5000,
+  }));
+  const cmfBull = calculateCMF(bullishBars, 20);
+  assert.equal(cmfBull[18], null);
+  assert.ok(cmfBull[19] !== null && cmfBull[19] > 0.5 && cmfBull[19] <= 1);
+
+  const bearishBars: OHLCV[] = Array.from({ length: 22 }, (_, i) => ({
+    date: `2026-01-${String(i + 1).padStart(2, '0')}`,
+    open: 108,
+    high: 110,
+    low: 95,
+    close: 96,
+    volume: 5000,
+  }));
+  const cmfBear = calculateCMF(bearishBars, 20);
+  assert.ok(cmfBear[21] !== null && cmfBear[21] < -0.5 && cmfBear[21] >= -1);
+
+  const zeroVolBars = bullishBars.map((b) => ({ ...b, volume: 0 }));
+  assert.equal(calculateCMF(zeroVolBars, 20)[20], null);
 });
 
