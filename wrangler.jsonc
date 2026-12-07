@@ -5,7 +5,13 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-
+{
+  // ...
+  "vars": {
+    "NODE_ENV": "production"
+  },
+  // ...
+}
   // The React app (output of `vite build`) is served from here. Only API calls reach the Worker code.
   "assets": {
     "directory": "./dist",
