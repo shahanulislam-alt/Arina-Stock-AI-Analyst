@@ -19,3 +19,15 @@ test('administrator session requires a configured private password and signing k
  assert.equal(verifyAdminSession(session,key,password,now+ADMIN_SESSION_SECONDS*1000),null);
  assert.equal(readAdminCookie('other=value; '+ADMIN_COOKIE+'='+session),session);
 });
+
+test('administrator accepts ten-character private passwords but rejects shorter ones',()=>{
+ const key='k'.repeat(64),password='Ab9!cd3#Ef',email='admin@arinaplatform.com';
+ assert.equal(password.length,10);
+ assert.equal(validAdminPassword(password,password),true);
+ assert.equal(validAdminPassword(password,'incorrect!'),false);
+ assert.equal(validAdminPassword(password.slice(1),password.slice(1)),false);
+ const session=issueAdminSession(email,key,password)!;
+ assert.ok(session);
+ assert.equal(verifyAdminSession(session,key,password),email);
+ assert.equal(issueAdminSession(email,key,password.slice(1)),null);
+});
