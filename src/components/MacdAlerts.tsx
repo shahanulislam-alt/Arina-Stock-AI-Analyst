@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, X } from 'lucide-react';
 import { DseCompanyData } from '../types/dse.js';
-import { MacdSignal, computeAllMacdSignals, macdCoverage, signalKey } from '../utils/macdSignals.js';
+import { MacdSignal, computeAllMacdSignals, macdCoverage } from '../utils/macdSignals.js';
+import { MacdIndicatorRow, MacdIndicatorScan, scanMacdIndicator } from '../utils/macdIndicator.js';
 
-const SEEN_KEY = 'arina-macd-seen-v1';
+const SEEN_KEY = 'arina-macd-seen-v2';
 const DESKTOP_KEY = 'arina-macd-desktop-v1';
 const MAX_SEEN = 3000;
 
@@ -32,12 +33,24 @@ function saveSeen(seen: Set<string>) {
   }
 }
 
+export interface MacdAlertsOptions {
+  isLoading?: boolean;
+  feedError?: string | null;
+  marketDate?: string | null;
+  onSyncLive?: () => void;
+}
+
 export interface MacdAlertsState {
   signals: MacdSignal[];
+  scan: MacdIndicatorScan;
   companies: DseCompanyData[];
   buyCount: number;
   sellCount: number;
   coverage: { ready: number; total: number; maxRealCandles: number };
+  isLoading: boolean;
+  feedError: string | null;
+  marketDate: string | null;
+  onSyncLive?: () => void;
   toasts: MacdToast[];
   dismissToast: (id: string) => void;
   desktopEnabled: boolean;
@@ -46,14 +59,19 @@ export interface MacdAlertsState {
   disableDesktop: () => void;
 }
 
+const verifiedRowKey = (row: MacdIndicatorRow) => `${row.code}:${row.signal}:${row.dataDate ?? 'none'}`;
+
 /**
- * Computes MACD buy/sell signals for the whole market and raises an alert (in-app toast, plus an
- * optional browser notification) the first time each signal appears. Lives in App so alerts arrive
- * whichever tab is open. Signals that already existed when the app was first opened are remembered,
- * so reopening the app does not repeat old alerts.
+ * Runs the verified completed-session MACD(12, 26, 9) scan across the DSE universe and raises
+ * in-app / optional browser alerts when new verified GREEN (bullish watch) or RED (exit/reduce
+ * watch for existing holdings) setups form.
  */
-export function useMacdAlerts(companies: DseCompanyData[]): MacdAlertsState {
+export function useMacdAlerts(
+  companies: DseCompanyData[],
+  options: MacdAlertsOptions = {},
+): MacdAlertsState {
   const signals = useMemo(() => computeAllMacdSignals(companies, 3), [companies]);
+  const scan = useMemo(() => scanMacdIndicator(companies), [companies]);
   const coverage = useMemo(() => macdCoverage(companies), [companies]);
   const [toasts, setToasts] = useState<MacdToast[]>([]);
   const [desktopEnabled, setDesktopEnabled] = useState<boolean>(() => {
@@ -69,14 +87,16 @@ export function useMacdAlerts(companies: DseCompanyData[]): MacdAlertsState {
   const dismissToast = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   useEffect(() => {
-    if (signals.length === 0) return;
+    if (options.isLoading || options.feedError) return;
+    const qualifying = scan.qualifyingRows;
+    if (qualifying.length === 0) return;
     if (seenRef.current === null) seenRef.current = loadSeen();
     const seen = seenRef.current;
 
-    const fresh = signals.filter((s) => s.ageSessions === 0 && !seen.has(signalKey(s)));
+    const fresh = qualifying.filter((row) => !seen.has(verifiedRowKey(row)));
     let changed = false;
-    for (const s of signals) {
-      const k = signalKey(s);
+    for (const row of qualifying) {
+      const k = verifiedRowKey(row);
       if (!seen.has(k)) {
         seen.add(k);
         changed = true;
@@ -86,15 +106,19 @@ export function useMacdAlerts(companies: DseCompanyData[]): MacdAlertsState {
     if (fresh.length === 0) return;
 
     const newToasts: MacdToast[] = [];
-    for (const side of ['BUY', 'SELL'] as const) {
-      const group = fresh.filter((s) => s.side === side);
+    for (const signalKind of ['GREEN', 'RED'] as const) {
+      const group = fresh.filter((row) => row.signal === signalKind);
       if (group.length === 0) continue;
-      const codes = group.map((s) => s.code);
+      const side: 'BUY' | 'SELL' = signalKind === 'GREEN' ? 'BUY' : 'SELL';
+      const codes = group.map((row) => row.code);
       const shown = codes.slice(0, 6).join(', ') + (codes.length > 6 ? ` +${codes.length - 6} more` : '');
       newToasts.push({
-        id: `${side}-${Date.now()}`,
+        id: `${signalKind}-${Date.now()}`,
         side,
-        title: side === 'BUY' ? `BUY signal: MACD turning up (${codes.length})` : `SELL signal: MACD turning down (${codes.length})`,
+        title:
+          signalKind === 'GREEN'
+            ? `GREEN bullish watch: MACD momentum confirmed (${codes.length})`
+            : `RED exit/reduce watch (existing holdings): MACD weakening (${codes.length})`,
         text: shown,
         codes,
       });
@@ -105,13 +129,16 @@ export function useMacdAlerts(companies: DseCompanyData[]): MacdAlertsState {
     if (desktopEnabled && desktopSupported && Notification.permission === 'granted') {
       for (const n of newToasts) {
         try {
-          new Notification(n.side === 'BUY' ? '🟢 DSE MACD: BUY' : '🔴 DSE MACD: SELL', { body: n.text, tag: `arina-macd-${n.side}` });
+          new Notification(
+            n.side === 'BUY' ? '🟢 DSE MACD: GREEN Watch' : '🔴 DSE MACD: RED Exit/Reduce Watch',
+            { body: n.text, tag: `arina-macd-${n.side}` },
+          );
         } catch {
           /* some mobile browsers only allow notifications from a service worker */
         }
       }
     }
-  }, [signals, desktopEnabled, desktopSupported, dismissToast]);
+  }, [scan.qualifyingRows, desktopEnabled, desktopSupported, dismissToast, options.isLoading, options.feedError]);
 
   const enableDesktop = useCallback(async (): Promise<string> => {
     if (!desktopSupported) return 'This browser does not support notifications. In-app alerts still work while the app is open.';
@@ -140,10 +167,15 @@ export function useMacdAlerts(companies: DseCompanyData[]): MacdAlertsState {
 
   return {
     signals,
+    scan,
     companies,
-    buyCount: signals.filter((s) => s.side === 'BUY').length,
-    sellCount: signals.filter((s) => s.side === 'SELL').length,
+    buyCount: scan.greenCount,
+    sellCount: scan.redCount,
     coverage,
+    isLoading: Boolean(options.isLoading),
+    feedError: options.feedError ?? null,
+    marketDate: options.marketDate ?? null,
+    onSyncLive: options.onSyncLive,
     toasts,
     dismissToast,
     desktopEnabled,
@@ -153,7 +185,7 @@ export function useMacdAlerts(companies: DseCompanyData[]): MacdAlertsState {
   };
 }
 
-/** Floating alert cards: green for BUY, red for SELL. Click opens the MACD tab. */
+/** Floating alert cards: green for GREEN bullish watch, red for RED exit/reduce watch. Click opens the MACD tab. */
 export const MacdAlertToasts: React.FC<{
   toasts: MacdToast[];
   onDismiss: (id: string) => void;
