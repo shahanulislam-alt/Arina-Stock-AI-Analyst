@@ -62,7 +62,7 @@ import { historicalPriceDb } from './historicalPriceDb.js';
 import { runOlhcChronologicalBacktest } from '../utils/olhcBacktestEngine.js';
 import { subscriptionStore } from './subscriptionStore.js';
 import { publicRequestSummary, stripSubscriptionSecrets } from './subscriptionResponse.js';
-import { requiresAdmin, validAdminToken } from './adminAccess.js';
+import { requiresAdmin, isAdminEmail, validAdminPassword, issueAdminSession, verifyAdminSession, readAdminCookie, ADMIN_COOKIE, ADMIN_SESSION_SECONDS } from './adminAccess.js';
 import { subscriptionEmailService, TEMPLATE_PLACEHOLDERS } from './subscriptionEmailService.js';
 import {
   runFullQuantumUniverseScan,
@@ -83,17 +83,42 @@ const rootDir = process.cwd();
 
 export const app = express();
 
-// Never trust client-side role flags or an email address as authorization.
-app.use((req, res, next) => {
-  if (!requiresAdmin(req.method, req.path)) return next();
-  res.setHeader('Cache-Control', 'no-store');
-  if (!validAdminToken(process.env.ADMIN_API_TOKEN, req.get('x-arina-admin-token'))) {
-    return res.status(401).json({success:false,message:'Administrator authorization required. Open the Approval Desk and unlock the admin API.'});
+// Admin authorization depends on a server-signed session, not local browser roles.
+function adminSessionEmail(req:Request){
+  return verifyAdminSession(readAdminCookie(req.get('cookie')),process.env.ADMIN_API_TOKEN,process.env.ADMIN_LOGIN_PASSWORD);
+}
+function adminSameOrigin(req:Request){
+  const site=req.get('sec-fetch-site');
+  if(site&&site!=='same-origin'&&site!=='none')return false;
+  const origin=req.get('origin');
+  if(origin){try{return new URL(origin).host===req.get('host');}catch{return false;}}
+  return true;
+}
+app.use((req,res,next)=>{
+  const p=req.path.toLowerCase().replace(/\/+$/,'');
+  if(p==='/api/subscription/approve-by-link'||p==='/api/subscription/reject-by-link'){
+    return res.status(410).json({success:false,message:'Open the Approval Desk and sign in to review the request.'});
   }
+  if(!requiresAdmin(req.method,req.path))return next();
+  res.setHeader('Cache-Control','no-store');
+  if(!adminSameOrigin(req)||!adminSessionEmail(req))return res.status(401).json({success:false,message:'Administrator session required. Please sign in again.'});
   return next();
 });
-app.get('/api/admin/session', (_req, res) => res.json({success:true}));
-
+app.get('/api/admin/session',(req,res)=>res.json({success:true,email:adminSessionEmail(req)}));
+app.post('/api/admin/login',express.json({limit:'8kb'}),(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  if(!adminSameOrigin(req)||!isAdminEmail(req.body?.email)||!validAdminPassword(process.env.ADMIN_LOGIN_PASSWORD,req.body?.password))return res.status(401).json({success:false,message:'Administrator sign-in failed.'});
+  const session=issueAdminSession(req.body.email,process.env.ADMIN_API_TOKEN,process.env.ADMIN_LOGIN_PASSWORD);
+  if(!session)return res.status(503).json({success:false,message:'Administrator login is not configured.'});
+  res.setHeader('Set-Cookie',ADMIN_COOKIE+'='+session+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+ADMIN_SESSION_SECONDS);
+  return res.json({success:true,email:req.body.email.trim().toLowerCase()});
+});
+app.post('/api/admin/logout',(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  if(!adminSameOrigin(req))return res.status(403).json({success:false});
+  res.setHeader('Set-Cookie',ADMIN_COOKIE+'=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0');
+  return res.json({success:true});
+});
 
 // Parse port with priority: process.env.PORT (Cloud Run / deployment) -> CLI flag -> default 3000
 const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
