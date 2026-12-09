@@ -23,6 +23,7 @@ import { MarketOverviewView } from './components/MarketOverviewView.js';
 import { CompanyScannerView } from './components/CompanyScannerView.js';
 import { BullishStockScannerView } from './components/BullishStockScannerView.js';
 import { RsiMacdBullishScannerView } from './components/RsiMacdBullishScannerView.js';
+import { Ds30NettingView } from './components/Ds30NettingView.js';
 import { MasterBullishScannerView } from './components/MasterBullishScannerView.js';
 import { Sbm10View } from './components/Sbm10View.js';
 import { MacdSignalsView } from './components/MacdSignalsView.js';
@@ -74,6 +75,7 @@ type TabType =
   | 'approvals'
   | 'payment'
   | 'orderbook'
+  | 'ds30-netting'
   | 'vsa-tracker'
   | 'scanner'
   | 'bullish-scanner'
@@ -469,6 +471,7 @@ export default function App() {
       featureTitle: 'Owner Subscription Approval Desk'
     }] : []),
     { id: 'orderbook', label: t('tabOrderbook', 'Top 20 Volume (Buy/Sell Qty)'), icon: <Layers className="w-4 h-4" />, badge: 'TOP 20', isPremium: true, featureTitle: 'Top 20 Volume Order Book Depth' },
+    { id: 'ds30-netting', label: language === 'bn' ? 'ডিএস৩০ স্টক নেটিং বিশ্লেষণ' : 'DS30 Stock Netting Analysis', icon: <BarChart2 className="w-4 h-4 text-cyan-400" />, badge: '30 STOCKS', isPremium: true, featureTitle: 'DS30 Completed-Session Volume Pressure Research' },
     { id: 'vsa-tracker', label: t('tabVsaTracker', 'VSA & Syndicate Tracker'), icon: <ShieldAlert className="w-4 h-4 text-cyan-400" />, badge: 'SMART MONEY', isPremium: true, featureTitle: 'VSA & Syndicate Volume Manipulation Tracker' },
     { id: 'scanner', label: t('tabScanner', 'All-Company Scanner'), icon: <Search className="w-4 h-4" />, badge: `${companies.length}`, isPremium: true, featureTitle: 'All-Company Market Scanner' },
     { id: 'bullish-scanner', label: t('tabBullishScanner', 'Bullish Stock Scanner'), icon: <TrendingUp className="w-4 h-4" />, badge: '100-PT', isPremium: true, featureTitle: '100-Point Bullish Algorithm Scanner' },
@@ -647,6 +650,7 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'ds30-netting' && (<Ds30NettingView companies={companies} overview={overview} onSelectStock={handleSelectStock} />)}
             {activeTab === 'vsa-tracker' && (
               <VsaSyndicateTrackerView
                 companies={companies}
