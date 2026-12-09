@@ -463,16 +463,21 @@ export function extractMarketPayload(payload: unknown): MarketPayloadInfo {
 
 const within = (a: number, b: number, pct: number) => b !== 0 && Math.abs(a - b) / Math.abs(b) <= pct / 100;
 
+export function isPlausibleSessionDate(date:string,now:Date=new Date()):boolean{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
+  const parsed=new Date(date+'T00:00:00Z');
+  if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date||parsed.getUTCDay()>4)return false;
+  const dhaka=getDhakaTime(now);
+  return date<dhaka.dateStr||(date===dhaka.dateStr&&dhaka.hours*60+dhaka.minutes>=600);
+}
 export function resolveSessionDate(
   officialDate: string | null,
   officialMatchesPrices: boolean,
   now: Date = new Date(),
-): string {
-  const dhaka = getDhakaTime(now);
-  if (officialMatchesPrices && officialDate) return officialDate;
-  const isTradingDay = dhaka.dayOfWeek >= 0 && dhaka.dayOfWeek <= 4; // Sun-Thu
-  if (isTradingDay && dhaka.hours * 60 + dhaka.minutes >= 10 * 60) return dhaka.dateStr;
-  return officialDate ?? dhaka.dateStr;
+): string | null {
+  if (officialDate && officialMatchesPrices && isPlausibleSessionDate(officialDate, now)) return officialDate;
+  // A wall-clock date is not evidence that the price rows belong to that session.
+  return null;
 }
 
 export function buildSummary(
@@ -532,7 +537,7 @@ export function buildSummary(
   }
 
   const marketDate =
-    market?.sessionDate && (marketTotalsOk || matches || !latest)
+    market?.sessionDate && isPlausibleSessionDate(market.sessionDate,now) && marketTotalsOk
       ? market.sessionDate
       : resolveSessionDate(latest?.date ?? null, matches, now);
 
@@ -818,7 +823,7 @@ export function snapshotFromExternalFeed(body: Row, now: Date = new Date()): Liv
   const cap = toNum(s.marketCapMn);
   if (cap !== null) summary.marketCapMn = cap;
   const date = typeof s.marketDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.marketDate) ? s.marketDate : null;
-  if (date) summary.marketDate = date;
+  if (date && isPlausibleSessionDate(date,now)) summary.marketDate = date;
 
   const dhaka = getDhakaTime(now);
   return {
