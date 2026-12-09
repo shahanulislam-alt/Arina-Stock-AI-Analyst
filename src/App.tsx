@@ -103,7 +103,6 @@ export default function App() {
   // Primary App State
   const [companies, setCompanies] = useState<DseCompanyData[]>(() => buildSeedDatabase());
   // MACD buy/sell alerts run here so they arrive whichever tab is open.
-  const macdAlerts = useMacdAlerts(companies);
   const [overview, setOverview] = useState<MarketOverviewData>(() => buildMarketOverview(buildSeedDatabase()));
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [selectedStockCode, setSelectedStockCode] = useState<string>('SQURPHARMA');
@@ -115,6 +114,9 @@ export default function App() {
 
   // Loading & Sync states
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [isInitialFeedLoading, setIsInitialFeedLoading] = useState(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const macdAlerts = useMacdAlerts(companies, {isLoading:isInitialFeedLoading || isSyncing, feedError:feedError ?? overview.feedError ?? null, marketDate:overview.marketDate ?? null});
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
 
@@ -147,6 +149,7 @@ export default function App() {
         if (data && data.success && data.companies && data.overview) {
           setCompanies(data.companies);
           setOverview(data.overview);
+          setFeedError(data.overview.feedError ?? null);
           setMarketStatusIndicator(indicatorFromOverview(data.overview));
           if (data.companies[0]) {
             setSelectedStockCode(data.companies[0].tradingCode);
@@ -162,7 +165,7 @@ export default function App() {
             const official = await res.json();
             if (official?.success && official.companies?.length >= 100) {
               setCompanies(official.companies);
-              if (official.overview) setOverview(official.overview);
+              if (official.overview) { setOverview(official.overview); setFeedError(official.overview.feedError ?? null); }
               if (official.companies[0]) setSelectedStockCode(official.companies[0].tradingCode);
               console.info(`[DSE] Official sync loaded ${official.companies.length} instruments`);
             }
@@ -173,11 +176,12 @@ export default function App() {
       })
       .catch((err) => {
         console.warn('Backend /api/dse/data fallback to local seed data:', err);
+        setFeedError('Verified DSE feed could not be loaded.');
         setNotification({
           message: 'The server API is not reachable at this address (site is served as static files only). Deploy it as a Cloudflare Worker: see DEPLOY_STEP_BY_STEP.md.',
           type: 'error',
         });
-      });
+      }).finally(() => setIsInitialFeedLoading(false));
 
     // Establish persistent Server-Sent Events stream with 1000ms initial stagger to prevent preview contention
     let eventSource: EventSource | null = null;
@@ -306,10 +310,12 @@ export default function App() {
         throw new Error(data?.message || data?.error || `Sync HTTP ${res.status}`);
       }
       if (data.companies && data.companies.length) setCompanies(data.companies);
+      setFeedError(data.overview?.feedError ?? null);
       const n = data.totalMarketQuotes ?? data.totalTrackedUpdated ?? data.companies?.length;
       showNotification(data.message || `Connected. ${n ?? ''} instruments.`);
     } catch (err: any) {
       const msg = err?.name === 'AbortError' ? 'The server took too long to answer (120 s).' : err?.message || 'API unavailable';
+      setFeedError(msg);
       showNotification(`Sync failed: ${msg}`, 'info');
     } finally {
       window.clearTimeout(timer);
@@ -673,7 +679,7 @@ export default function App() {
 
             {activeTab === 'macd-signals' && (
               <MacdSignalsView
-                alerts={macdAlerts}
+                alerts={{...macdAlerts,onSyncLive:handleSyncLive}}
                 onSelectStock={handleSelectStock}
               />
             )}
