@@ -128,13 +128,14 @@ export async function submitSubscriptionRequestToServer(
 
     const data = await res.json();
     if (data.success && data.request) {
-      const local = getSubscriptionRequests().filter((r) => r.id !== data.request.id);
-      local.unshift(data.request);
+      const acknowledged: SubscriptionPaymentRequest = {...request, ...data.request};
+      const local = getSubscriptionRequests().filter((r) => r.id !== acknowledged.id);
+      local.unshift(acknowledged);
       saveSubscriptionRequests(local);
 
       return {
         success: true,
-        request: data.request,
+        request: acknowledged,
         message: data.message || 'Subscription request submitted and admin authorization email dispatched.',
       };
     }
