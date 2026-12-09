@@ -66,17 +66,61 @@ export function scanMasterBullish(companies:DseCompanyData[], market:MarketOverv
     const breakdown={momentum:17+(setup.rsiRising?3:0),volume:17+(setup.rvol>=2.5?3:0),priceAction:12+(setup.closePosition>=0.85?3:0),moneyFlow:12+(setup.cmf>=0.1?3:0),trend:8+(sbm.adx>=25?2:0),structure:8+(setup.t15!==null?2:0),market:marketPoints,fundamentals:0};
     const score=Object.values(breakdown).reduce((sum,n)=>sum+n,0);
     if(score<MASTER_MIN_SCORE) return [];
-    let n=0,n15=0,h10=0,h15=0;
-    // Same price/volume setup, next-session trigger, stop-first on ambiguous bars; non-overlapping windows.
-    const bars=c.ohlcvHistory;
-    for(let i=Math.max(59,bars.length-260);i+10<bars.length;i++){
-      const s=evaluateMasterSetup(bars.slice(0,i+1),feePct);
-      if(!s) continue;
-      const first=bars[i+1]; if(first.high<s.entry||first.open>s.entry) continue;
-      n++; if(s.t15!==null)n15++; let hit10=false,hit15=false;
-      for(const b of bars.slice(i+1,i+11)){if(b.low<=s.stop)break;if(b.high>=s.t10)hit10=true;if(s.t15!==null&&b.high>=s.t15)hit15=true;}
-      if(hit10)h10++;if(hit15)h15++; i+=10;
-    }
-    return [{...setup,code:c.tradingCode,sector:c.sector,score,adx:sbm.adx,breakdown,backtest:{n,n15,h10,h15},reasons:sbm.reasons}];
+    const backtest = backtestMasterHistory(c.ohlcvHistory,feePct);
+    return [{...setup,code:c.tradingCode,sector:c.sector,score,adx:sbm.adx,breakdown,backtest,reasons:sbm.reasons}];
   }).sort((a,b)=>b.score-a.score||b.rr-a.rr||b.rvol-a.rvol);
+}
+
+/** Hypothetical one-session entry order, ten-session exit horizon. No fill on gaps above entry.
+ * Stops are evaluated before targets when OHLC ordering is ambiguous; gap-down stops fill at open.
+ * A target is never booked on a session without a triggered entry. No overlapping trades per symbol.
+ */
+export type MasterExit = { kind:'TARGET'|'STOP'|'TIME'; price:number; netPct:number };
+export function simulateMasterExit(setup:{entry:number;stop:number;target:number}, future:OHLCV[], feePct:number): MasterExit|null {
+  if(future.length!==10 || !Number.isFinite(feePct)||feePct<0||feePct>=5) return null;
+  const {entry,stop,target}=setup, first=future[0];
+  if(![entry,stop,target].every(Number.isFinite)||stop<=0||stop>=entry||target<=entry) return null;
+  if(first.open>entry||first.high<entry||first.open<=stop) return null;
+  const fee=feePct/100;
+  const exit=(kind:MasterExit['kind'],price:number):MasterExit=>({kind,price,netPct:(price*(1-fee)/(entry*(1+fee))-1)*100});
+  for(let i=0;i<future.length;i++){
+    const b=future[i];
+    if(i>0&&b.open<=stop) return exit('STOP',b.open);
+    if(b.low<=stop) return exit('STOP',stop);
+    if(b.high>=target) return exit('TARGET',target);
+  }
+  return exit('TIME',future[9].close);
+}
+export function backtestMasterHistory(bars:OHLCV[],feePct=0.4){
+  let n=0,n15=0,h10=0,h15=0,stops10=0,expired10=0,sumNet10=0,sumNet15=0,signals=0;
+  for(let i=Math.max(59,bars.length-260);i+10<bars.length;i++){
+    const b=bars[i], prior=bars.slice(i-20,i);
+    // Cheap prefilter before full indicator calculation.
+    if(b.volume<2*avg(prior.map(x=>x.volume))||b.close<Math.max(...prior.map(x=>x.high)))continue;
+    const s=evaluateMasterSetup(bars.slice(0,i+1),feePct);
+    if(!s||avg(bars.slice(i-19,i+1).map(x=>x.close*x.volume))<1000000)continue;
+    signals++;
+    const future=bars.slice(i+1,i+11), a=simulateMasterExit({entry:s.entry,stop:s.stop,target:s.t10},future,feePct);
+    if(!a)continue;
+    n++; sumNet10+=a.netPct; if(a.kind==='TARGET')h10++; else if(a.kind==='STOP')stops10++; else expired10++;
+    if(s.t15!==null){const b=simulateMasterExit({entry:s.entry,stop:s.stop,target:s.t15},future,feePct);if(b){n15++;sumNet15+=b.netPct;if(b.kind==='TARGET')h15++;}}
+    i+=10;
+  }
+  return {n,n15,h10,h15,stops10,expired10,sumNet10,sumNet15,signals};
+}
+export function backtestMasterUniverse(companies:DseCompanyData[],feePct=0.4,now=Date.now()){
+  const total={symbols:0,signals:0,n:0,n15:0,h10:0,h15:0,stops10:0,expired10:0,sumNet10:0,sumNet15:0};
+  const local=new Date(now+6*3600000),today=local.toISOString().slice(0,10);
+  const seen=new Set<string>();
+  for(const c of companies){
+    if(seen.has(c.tradingCode)||!['A','B'].includes(c.category)||c.fundamentals?.listingStatus==='Suspended'||c.fundamentals?.listingStatus==='Delisted'||!['LIVE_DSE','END_OF_DAY','DELAYED_FEED','HISTORICAL_IMPORT'].includes(c.dataSource))continue;
+    seen.add(c.tradingCode);
+    // Exclude today's bar even after close: history-only research does not depend on the current feed.
+    const bars=(c.ohlcvHistory||[]).filter(b=>b&&!b.synthetic&&!(b as OHLCV & {isSynthetic?:boolean}).isSynthetic&&/^\d{4}-\d{2}-\d{2}$/.test(b.date)&&Number.isFinite(Date.parse(b.date))&&b.date<today&&[b.open,b.high,b.low,b.close,b.volume].every(finite)&&b.low>0&&b.low<=Math.min(b.open,b.close)&&b.high>=Math.max(b.open,b.close,b.low)&&b.volume>0).sort((a,b)=>a.date.localeCompare(b.date));
+    if(bars.length<70||new Set(bars.map(b=>b.date)).size!==bars.length)continue;
+    total.symbols++;
+    const s=backtestMasterHistory(bars,feePct);
+    total.signals+=s.signals;total.n+=s.n;total.n15+=s.n15;total.h10+=s.h10;total.h15+=s.h15;total.stops10+=s.stops10;total.expired10+=s.expired10;total.sumNet10+=s.sumNet10;total.sumNet15+=s.sumNet15;
+  }
+  return total;
 }
