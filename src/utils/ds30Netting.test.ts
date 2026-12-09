@@ -20,7 +20,7 @@ test('non-members never enter roster, missing data stays unavailable',()=>{
  assert.equal(r.rows.length,30);assert.equal(r.matched,1);assert.equal(r.available,1);assert.equal(r.positive,1);
  const gp=r.rows.find(x=>x.code==='GP')!;
  assert.equal(gp.one?.pct,50);assert.equal(gp.five,null);assert.equal(gp.ten,null);
- assert.equal(r.rows.some(x=>x.code==='NOTMEMBER'),false);
+ assert.equal(r.rows.some(x=>String(x.code)==='NOTMEMBER'),false);
 });
 test('reject live, stale, synthetic, duplicate and expired roster data',()=>{
  for(const freshnessStatus of ['LIVE','STALE'] as const)assert.equal(analyzeDs30([company],{...market,freshnessStatus},now).available,0);
