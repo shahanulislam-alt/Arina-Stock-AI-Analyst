@@ -1,4 +1,4 @@
-import { adminFetch, lockAdminApi } from './utils/adminApi.js';
+import { adminFetch, lockAdminApi, adminSessionActive } from './utils/adminApi.js';
 import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
@@ -111,6 +111,14 @@ export default function App() {
   // User Authentication State
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => getCurrentUser());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  useEffect(()=>{
+    if(!currentUser||!isOwnerEmail(currentUser.email))return;
+    let active=true;
+    const verify=async()=>{if(!await adminSessionActive(currentUser.email)&&active){clearCurrentUser();setCurrentUser(null);setIsAuthModalOpen(true);}};
+    void verify();
+    const timer=setInterval(verify,60000);
+    return ()=>{active=false;clearInterval(timer);};
+  },[currentUser?.email]);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
 
   // Loading & Sync states
