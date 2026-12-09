@@ -2676,7 +2676,8 @@ app.post('/api/subscription/manual-approve', async (req: Request, res: Response)
  * Checks if a user has an active, authorized subscription
  */
 app.get('/api/subscription/status', (req: Request, res: Response) => {
-  const email = (req.query.email as string || '').trim().toLowerCase();
+  res.setHeader('Cache-Control','no-store');
+  const email = typeof req.query.email==='string'?req.query.email.trim().toLowerCase():'';
 
   if (!email) {
     return res.json({
@@ -2688,8 +2689,9 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
     });
   }
 
-  // Admins always have lifetime Institutional VIP access
-  if (email === 'admin@arinaplatform.com' || email === 'shahanul.islam@gmail.com') {
+  // Administrative status cannot be established by an email query alone.
+  if (isAdminEmail(email)) {
+    if(adminSessionEmail(req)!==email)return res.status(401).json({success:false,isApproved:false,isSubscribed:false,status:'UNAUTHENTICATED'});
     return res.json({
       success: true,
       email,
@@ -2716,10 +2718,7 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
       tier: approvedUser.tier,
       status: 'ACTIVE',
       planName: approvedUser.planName,
-      approvedAt: approvedUser.approvedAt,
-      approvedBy: approvedUser.approvedBy,
       expiresAt: approvedUser.expiresAt,
-      latestRequest: latestRequest ? publicRequestSummary(latestRequest) : undefined,
     });
   }
 
@@ -2730,7 +2729,6 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
     isApproved: false,
     tier: 'FREE',
     status: latestRequest ? latestRequest.status : 'INACTIVE',
-    latestRequest: latestRequest ? publicRequestSummary(latestRequest) : undefined,
   });
 });
 
