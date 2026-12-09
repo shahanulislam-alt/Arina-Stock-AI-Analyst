@@ -1,3 +1,4 @@
+import { adminFetch, lockAdminApi } from './utils/adminApi.js';
 import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
@@ -325,7 +326,7 @@ export default function App() {
 
   const handleRunScheduledCycle = async () => {
     try {
-      const res = await fetch('/api/schedule/run', { method: 'POST' });
+      const res = await adminFetch('/api/schedule/run', { method: 'POST' });
       const data = await res.json();
       if (data.overview) setOverview(data.overview);
       if (data.companies) setCompanies(data.companies);
@@ -346,6 +347,7 @@ export default function App() {
   };
 
   const handleLogOut = () => {
+    lockAdminApi();
     clearCurrentUser();
     setCurrentUser(null);
     showNotification('You have logged out of the terminal session.', 'info');
@@ -393,7 +395,7 @@ export default function App() {
       // 1. If owner, check pending requests count for badge
       if (isOwner) {
         try {
-          const res = await fetch('/api/subscription/requests');
+          const res = await adminFetch('/api/subscription/requests');
           const data = await res.json();
           if (data.success && typeof data.pendingCount === 'number') {
             setPendingApprovalsCount(data.pendingCount);
