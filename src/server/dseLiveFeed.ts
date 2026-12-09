@@ -714,6 +714,7 @@ export async function fetchLiveSnapshot(now: Date = new Date()): Promise<LiveSna
   else warnings.push(`live market endpoint unavailable: ${marketRes.reason?.message || marketRes.reason}`);
 
   const summary = buildSummary(parsed, officialRows, market, now);
+  if (!summary.marketDate) throw new Error('DSE price rows could not be matched to a valid trading-session date');
   if (summary.indicesSource === 'UNAVAILABLE') warnings.push('DSEX/DS30/DSES not available from DSE');
   if (summary.totalsSource === 'SUM_OF_ROWS') {
     warnings.push('Official daily totals did not match the live rows; totals are the sum of live rows');
