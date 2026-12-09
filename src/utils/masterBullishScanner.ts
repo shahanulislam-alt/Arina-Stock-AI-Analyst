@@ -1,5 +1,6 @@
 import type { DseCompanyData, MarketOverviewData, OHLCV } from '../types/dse.js';
-import { calculateEMA, calculateMACD, calculateRSI, calculateATR } from './indicators.js';
+import { calculateRSI, calculateATR } from './indicators.js';
+import { computeMacd, ema } from './macdSignals.js';
 import { scanSbm10Companies } from './sbm10Screener.js';
 
 export const MASTER_MIN_SCORE = 85;
@@ -9,7 +10,7 @@ const down = (v:number) => Math.floor((v+1e-9)*10)/10;
 const finite = (v:unknown): v is number => typeof v==='number' && Number.isFinite(v);
 export function completedBars(c:DseCompanyData, market:MarketOverviewData, now=Date.now()): OHLCV[] {
   const local=new Date(now+6*3600000), today=local.toISOString().slice(0,10);
-  const cutoff=local.getUTCHours()*60+local.getUTCMinutes()<870;
+  const cutoff=local.getUTCDay()>4 || local.getUTCHours()*60+local.getUTCMinutes()<870;
   if (!['LIVE_DSE','END_OF_DAY','DELAYED_FEED'].includes(c.dataSource) || !['LIVE_DSE','END_OF_DAY','DELAYED_FEED'].includes(market.dataSource)) return [];
   if (!['LIVE','END_OF_DAY'].includes(market.freshnessStatus) || market.feedError || !market.marketDate) return [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(market.marketDate) || !Number.isFinite(Date.parse(market.marketDate)) || Date.parse(today)-Date.parse(market.marketDate)>4*86400000 || market.marketDate>today) return [];
@@ -18,13 +19,15 @@ export function completedBars(c:DseCompanyData, market:MarketOverviewData, now=D
   if(new Set(sorted.map(b=>b.date)).size!==sorted.length) return [];
   const last=sorted[sorted.length-1];
   if(!last || !Number.isFinite(Date.parse(last.date)) || Date.parse(market.marketDate)-Date.parse(last.date)>3*86400000) return [];
+  // An EOD feed must include the actual advertised market session for this stock.
+  if(market.freshnessStatus==='END_OF_DAY' && last.date!==market.marketDate) return [];
   return sorted;
 }
 export function evaluateMasterSetup(bars:OHLCV[], feePct=0.4) {
   if(bars.length<60 || !finite(feePct)||feePct<0||feePct>=5) return null;
   const closes=bars.map(b=>b.close), i=bars.length-1, b=bars[i], prev=bars[i-1];
-  const m=calculateMACD(closes), rsi=calculateRSI(closes)[i], e9=calculateEMA(closes,9)[i],e21=calculateEMA(closes,21)[i],e50=calculateEMA(closes,50)[i],atr=calculateATR(bars)[i];
-  const [m0,m1,m2,h0,h1]=[m.macdLine[i],m.macdLine[i-1],m.macdLine[i-2],m.histogram[i],m.histogram[i-1]];
+  const m=computeMacd(closes), rsiSeries=calculateRSI(closes), rsi=rsiSeries[i], e9=ema(closes,9)[i],e21=ema(closes,21)[i],e50=ema(closes,50)[i],atr=calculateATR(bars)[i];
+  const [m0,m1,m2,h0,h1]=[m.macd[i],m.macd[i-1],m.macd[i-2],m.hist[i],m.hist[i-1]];
   if(![m0,m1,m2,h0,h1,rsi,e9,e21,e50,atr].every(finite)) return null;
   if(!(m0!>m1!&&m1!>m2!&&h0!>0&&h0!>h1!&&rsi!>=50&&rsi!<=68&&b.close>e9!&&e9!>e21!&&b.close>e50!&&atr!>0)) return null;
   const prior=bars.slice(-21,-1), rvol=b.volume/avg(prior.map(x=>x.volume)), high10=Math.max(...prior.slice(-10).map(x=>x.volume));
@@ -45,7 +48,7 @@ export function evaluateMasterSetup(bars:OHLCV[], feePct=0.4) {
   const flow=bars.slice(-20); const cmf=flow.reduce((s,x)=>s+(x.high===x.low?0:((2*x.close-x.high-x.low)/(x.high-x.low))*x.volume),0)/flow.reduce((s,x)=>s+x.volume,0);
   const obv=bars.slice(-6).reduce((s,x,j,a)=>j?s+Math.sign(x.close-a[j-1].close)*x.volume:s,0);
   if(cmf<=0||obv<=0) return null;
-  return {entry,stop,t10,t15:reach15?t15:null,rr,rvol,rsi:rsi!,cmf,obv,asOf:b.date,price:b.close};
+  return {entry,stop,t10,t15:reach15?t15:null,rr,rvol,rsi:rsi!,cmf,obv,atrPct:atr!/b.close*100,closePosition:(b.close-b.low)/(b.high-b.low||1),rsiRising:rsiSeries[i-1]!==null&&rsi!>rsiSeries[i-1]!,asOf:b.date,price:b.close};
 }
 export function scanMasterBullish(companies:DseCompanyData[], market:MarketOverviewData, feePct=0.4, now=Date.now()) {
   const eligible=companies.filter(c=>['A','B'].includes(c.category)&&c.fundamentals?.listingStatus!=='Suspended'&&c.fundamentals?.listingStatus!=='Delisted').map(c=>({...c,ohlcvHistory:completedBars(c,market,now)})).filter(c=>c.ohlcvHistory.length>=60);
@@ -60,19 +63,20 @@ export function scanMasterBullish(companies:DseCompanyData[], market:MarketOverv
     const sector=market.sectorPerformance?.find(s=>s.sector===c.sector);
     const marketPoints=(market.indicesAvailable===true&&market.dsexChangePct>0?3:0)+(sector&&sector.avgChangePct>0?2:0);
     // Fundamental values are not scored: their provenance is not yet independently verified.
-    const score=20+20+15+15+10+10+marketPoints;
+    const breakdown={momentum:17+(setup.rsiRising?3:0),volume:17+(setup.rvol>=2.5?3:0),priceAction:12+(setup.closePosition>=0.85?3:0),moneyFlow:12+(setup.cmf>=0.1?3:0),trend:8+(sbm.adx>=25?2:0),structure:8+(setup.t15!==null?2:0),market:marketPoints,fundamentals:0};
+    const score=Object.values(breakdown).reduce((sum,n)=>sum+n,0);
     if(score<MASTER_MIN_SCORE) return [];
-    let n=0,h10=0,h15=0;
+    let n=0,n15=0,h10=0,h15=0;
     // Same price/volume setup, next-session trigger, stop-first on ambiguous bars; non-overlapping windows.
     const bars=c.ohlcvHistory;
-    for(let i=59;i+10<bars.length;i++){
+    for(let i=Math.max(59,bars.length-260);i+10<bars.length;i++){
       const s=evaluateMasterSetup(bars.slice(0,i+1),feePct);
       if(!s) continue;
       const first=bars[i+1]; if(first.high<s.entry||first.open>s.entry) continue;
-      n++; let hit10=false,hit15=false;
+      n++; if(s.t15!==null)n15++; let hit10=false,hit15=false;
       for(const b of bars.slice(i+1,i+11)){if(b.low<=s.stop)break;if(b.high>=s.t10)hit10=true;if(s.t15!==null&&b.high>=s.t15)hit15=true;}
       if(hit10)h10++;if(hit15)h15++; i+=10;
     }
-    return [{...setup,code:c.tradingCode,sector:c.sector,score,adx:sbm.adx,backtest:{n,h10,h15},reasons:sbm.reasons}];
+    return [{...setup,code:c.tradingCode,sector:c.sector,score,adx:sbm.adx,breakdown,backtest:{n,n15,h10,h15},reasons:sbm.reasons}];
   }).sort((a,b)=>b.score-a.score||b.rr-a.rr||b.rvol-a.rvol);
 }
