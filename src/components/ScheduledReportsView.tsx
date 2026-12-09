@@ -1,3 +1,5 @@
+import { adminFetch } from '../utils/adminApi.js';
+import { AdminApiUnlock } from './AdminApiUnlock.js';
 import React, { useState, useEffect } from 'react';
 import {
   Clock,
@@ -97,18 +99,8 @@ export const ScheduledReportsView: React.FC = () => {
   // Initial Data Fetch using aggregated endpoint with client-side caching & exponential backoff
   const loadAllData = async (forceRefresh = false) => {
     try {
-      const overviewData = await throttledFetchWithBackoff<{
-        success: boolean;
-        telegram?: { isConfigured: boolean; chatId: string; phoneNumber: string };
-        email?: { recipientEmail: string; smtpHost: string; smtpPort: number; isSmtpConfigured: boolean };
-        history?: NotificationHistoryItem[];
-        schedule?: { runsLog: typeof scheduleLogs };
-      }>('/api/notifications/overview', {
-        cacheTtlMs: 15_000,
-        maxRetries: 3,
-        initialDelayMs: 1000,
-        forceRefresh,
-      });
+      const overviewResponse=await adminFetch('/api/notifications/overview');
+      const overviewData=overviewResponse.ok?await overviewResponse.json():null;
 
       if (overviewData?.success) {
         if (overviewData.telegram) {
@@ -156,7 +148,7 @@ export const ScheduledReportsView: React.FC = () => {
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/telegram/config', {
+      const res = await adminFetch('/api/telegram/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ botToken, chatId, phoneNumber, enabled: true }),
@@ -177,7 +169,7 @@ export const ScheduledReportsView: React.FC = () => {
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/telegram/detect-chat-id', {
+      const res = await adminFetch('/api/telegram/detect-chat-id', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ botToken }),
@@ -201,7 +193,7 @@ export const ScheduledReportsView: React.FC = () => {
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/telegram/test', {
+      const res = await adminFetch('/api/telegram/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ botToken, chatId, phoneNumber }),
@@ -222,7 +214,7 @@ export const ScheduledReportsView: React.FC = () => {
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/telegram/send-report', {
+      const res = await adminFetch('/api/telegram/send-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ botToken, chatId }),
@@ -244,7 +236,7 @@ export const ScheduledReportsView: React.FC = () => {
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/email/config', {
+      const res = await adminFetch('/api/email/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recipientEmail, smtpHost, smtpPort, smtpUser, smtpPass, enabled: true }),
@@ -265,7 +257,7 @@ export const ScheduledReportsView: React.FC = () => {
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/email/test', {
+      const res = await adminFetch('/api/email/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recipientEmail }),
@@ -286,7 +278,7 @@ export const ScheduledReportsView: React.FC = () => {
     setIsLoading(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/email/send-report', {
+      const res = await adminFetch('/api/email/send-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recipientEmail }),
@@ -308,7 +300,8 @@ export const ScheduledReportsView: React.FC = () => {
 
   const handleClearHistory = async () => {
     try {
-      await fetch('/api/notifications/clear-history', { method: 'POST' });
+      const res=await adminFetch('/api/notifications/clear-history', { method: 'POST' });
+      if(!res.ok){setStatusMessage('Unlock administrative API access first.');setIsSuccess(false);return;}
       await loadAllData();
     } catch (err) {
       console.error(err);
@@ -318,7 +311,7 @@ export const ScheduledReportsView: React.FC = () => {
   const handleManualRun = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/schedule/run', { method: 'POST' });
+      const res = await adminFetch('/api/schedule/run', { method: 'POST' });
       const data = await res.json();
       setIsSuccess(data.status === 'SUCCESS');
       setStatusMessage(data.message);
@@ -364,6 +357,7 @@ function runDseDailyAnalysis() {
 
   return (
     <div className="space-y-6">
+      <AdminApiUnlock onChange={ok=>{if(ok)void loadAllData(true);else setNotificationHistory([]);}} />
       {/* Top Automated Scheduling Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
