@@ -289,7 +289,7 @@ export async function unapproveSubscriptionRequestOnServer(
     console.warn('[Subscription] Server unapprove error, falling back to local:', err);
   }
 
-  return {success:false,message:'Server did not confirm revocation. Unlock the admin API and retry.'};
+  return {success:false,message:'Server did not confirm revocation. Sign in as administrator and retry.'};
 }
 
 /**
@@ -359,7 +359,7 @@ export async function rejectSubscriptionRequestOnServer(
     console.warn('[Subscription] Server rejection fallback:', err);
   }
 
-  return {success:false,message:'Server did not confirm rejection. Unlock the admin API and retry.'};
+  return {success:false,message:'Server did not confirm rejection. Sign in as administrator and retry.'};
 }
 
 /**
@@ -493,7 +493,7 @@ export async function manualDirectApproveUserOnServer(
     console.warn('[Subscription] Direct approve server fallback:', err);
   }
 
-  throw new Error('Server did not confirm approval. Unlock the admin API and retry.');
+  throw new Error('Server did not confirm approval. Sign in as administrator and retry.');
 }
 
 /**
