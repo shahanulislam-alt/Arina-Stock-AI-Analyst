@@ -32,3 +32,18 @@ test('known alias resolves without duplicating constituent rows',()=>{
  const r=analyzeDs30([{...company,tradingCode:'LHB'}],market,now);
  assert.equal(r.rows.find(x=>x.code==='LHBL')?.actualCode,'LHB');assert.equal(r.matched,1);
 });
+
+test('current BSCPLC code and legacy BSCCL alias each map to a single constituent',()=>{
+ for(const tradingCode of ['BSCPLC','BSCCL']){
+ const r=analyzeDs30([{...company,tradingCode}],market,now);
+ assert.equal(r.rows.find(x=>x.code==='BSCPLC')?.actualCode,tradingCode);
+ assert.equal(r.matched,1);assert.equal(r.available,1);
+ }
+});
+test('LankaBangla record-date suspension does not fabricate pressure and expires after that session',()=>{
+ const c={...company,tradingCode:'LANKABAFIN'};
+ const r=analyzeDs30([c],market,now).rows.find(x=>x.code==='LANKABAFIN')!;
+ assert.equal(r.one,null);assert.match(r.unavailableReason||'',/Record-date suspension/);
+ const date='2026-12-10';const later=analyzeDs30([{...c,ohlcvHistory:[{...bar,date}]}],{...market,marketDate:date},Date.parse('2026-12-10T12:00:00Z')).rows.find(x=>x.code==='LANKABAFIN')!;
+ assert.ok(later.one);assert.equal(later.unavailableReason,null);
+});
