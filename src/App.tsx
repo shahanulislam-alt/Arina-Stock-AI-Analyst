@@ -384,21 +384,17 @@ export default function App() {
 
   const isOwner = isOwnerEmail(currentUser?.email);
 
-  // Check if current user has an active paid subscription or is the owner (Owner does not require payment)
-  const isSubscribed = isOwner || Boolean(
-    currentUser &&
-    currentUser.id &&
-    (currentUser.membershipTier === 'PRO' ||
-     currentUser.membershipTier === 'INSTITUTIONAL' ||
-     currentUser.membership?.status === 'ACTIVE' ||
-     currentUser.membership?.tier === 'PRO' ||
-     currentUser.membership?.tier === 'INSTITUTIONAL')
-  );
+  // Browser membership fields alone must not unlock the subscriber interface.
+  // This is a UI guard only; paid APIs remain admin-only until subscriber sessions exist.
+  const [verifiedEntitlement,setVerifiedEntitlement]=useState<{email:string;expiresAt:string}|null>(null);
+  const isSubscribed=isOwner||Boolean(currentUser&&verifiedEntitlement?.email===currentUser.email&&Date.parse(verifiedEntitlement.expiresAt)>Date.now());
 
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
 
   // Poll server for pending subscription requests if owner, or check approval status if logged in user
   useEffect(() => {
+    let cancelled=false;
+    setVerifiedEntitlement(null);
     const checkSubscriptions = async () => {
       // 1. If owner, check pending requests count for badge
       if (isOwner) {
@@ -416,9 +412,11 @@ export default function App() {
       // 2. If logged in subscriber, check if owner approved access
       if (currentUser && currentUser.email && !isOwner) {
         try {
-          const res = await fetch(`/api/subscription/status?email=${encodeURIComponent(currentUser.email)}`);
+          const res = await fetch(`/api/subscription/status?email=${encodeURIComponent(currentUser.email)}`,{cache:'no-store',credentials:'same-origin'});
           const data = await res.json();
-          if (data.success && data.isSubscribed && data.status === 'ACTIVE') {
+          if(cancelled)return;
+          if (res.ok && data.success && data.isApproved===true && data.isSubscribed===true && data.status === 'ACTIVE' && Date.parse(data.expiresAt)>Date.now()) {
+            setVerifiedEntitlement({email:currentUser.email,expiresAt:data.expiresAt});
             if (currentUser.membershipTier !== data.tier || currentUser.membership?.status !== 'ACTIVE') {
               const updatedUser: UserProfile = {
                 ...currentUser,
@@ -432,18 +430,18 @@ export default function App() {
               };
               saveCurrentUser(updatedUser, true);
               setCurrentUser(updatedUser);
-              showNotification(`🎉 Congratulations! Your subscription has been authorized & approved by Shahanul Islam. All terminal features are now unlocked!`, 'success');
+              showNotification('Subscription approval confirmed. Research interface unlocked; paid AI remains administrator-only during testing.', 'success');
             }
-          }
+          } else setVerifiedEntitlement(null);
         } catch (e) {
-          // ignore
+          if(!cancelled)setVerifiedEntitlement(null);
         }
       }
     };
 
     checkSubscriptions();
     const interval = setInterval(checkSubscriptions, 8000);
-    return () => clearInterval(interval);
+    return () => {cancelled=true;clearInterval(interval);};
   }, [currentUser?.email, isOwner]);
 
 
