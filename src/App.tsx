@@ -22,6 +22,7 @@ import { MarketOverviewView } from './components/MarketOverviewView.js';
 import { CompanyScannerView } from './components/CompanyScannerView.js';
 import { BullishStockScannerView } from './components/BullishStockScannerView.js';
 import { RsiMacdBullishScannerView } from './components/RsiMacdBullishScannerView.js';
+import { MasterBullishScannerView } from './components/MasterBullishScannerView.js';
 import { Sbm10View } from './components/Sbm10View.js';
 import { MacdSignalsView } from './components/MacdSignalsView.js';
 import { MacdAlertToasts, useMacdAlerts } from './components/MacdAlerts.js';
@@ -76,6 +77,7 @@ type TabType =
   | 'scanner'
   | 'bullish-scanner'
   | 'rsi-macd-scanner'
+  | 'master-bullish'
   | 'sbm-10'
   | 'macd-signals'
   | 'potential-bullish-candidate'
@@ -457,6 +459,7 @@ export default function App() {
     { id: 'scanner', label: t('tabScanner', 'All-Company Scanner'), icon: <Search className="w-4 h-4" />, badge: `${companies.length}`, isPremium: true, featureTitle: 'All-Company Market Scanner' },
     { id: 'bullish-scanner', label: t('tabBullishScanner', 'Bullish Stock Scanner'), icon: <TrendingUp className="w-4 h-4" />, badge: '100-PT', isPremium: true, featureTitle: '100-Point Bullish Algorithm Scanner' },
     { id: 'rsi-macd-scanner', label: 'RSI 50–60 + MACD Scanner', icon: <TrendingUp className="w-4 h-4 text-cyan-400" />, badge: 'RSI 50-60', isPremium: true, featureTitle: 'RSI 50–60 + MACD Bullish Crossover & RVOL Scanner' },
+      { id: 'master-bullish', label: 'AI Master Bullish Scanner', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: '10–15%', isPremium: true, featureTitle: 'Master Bullish Scanner — 10 Sessions' },
       { id: 'sbm-10', label: 'Sustained Bullish Momentum (SBM-10)', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: 'SBM-10', isPremium: true, featureTitle: 'Sustained Bullish Momentum (SBM-10) 7–10 Day Scanner' },
     { id: 'macd-signals', label: 'MACD Indication', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: `${macdAlerts.buyCount}▲ ${macdAlerts.sellCount}▼`, isPremium: true, featureTitle: 'MACD Indication: green BUY when MACD turns up, red SELL when it turns down' },
     { id: 'potential-bullish-candidate', label: 'Potential Bullish Stock Candidate', icon: <Award className="w-4 h-4 text-amber-400" />, badge: 'SETUP TAB', isPremium: true, featureTitle: 'Potential Bullish Stock Candidate Screener (RSI 50-60 & MACD Setups)' },
@@ -663,6 +666,7 @@ export default function App() {
                 onOpenPayment={() => setIsPaymentModalOpen(true)}
               />
             )}
+          {activeTab === 'master-bullish' && (<MasterBullishScannerView companies={companies} overview={overview} onSelectStock={handleSelectStock} />)}
           {activeTab === 'sbm-10' && (
             <Sbm10View companies={companies} onSelectStock={handleSelectStock} />
           )}
