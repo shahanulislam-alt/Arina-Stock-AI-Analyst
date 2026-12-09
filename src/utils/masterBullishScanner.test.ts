@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type {DseCompanyData,MarketOverviewData,OHLCV} from '../types/dse.js';
+import {completedBars,evaluateMasterSetup,scanMasterBullish} from './masterBullishScanner.js';
+const now=Date.parse('2026-12-09T10:00:00Z');
+const candle:OHLCV={date:'2026-12-09',open:100,high:102,low:99,close:101,volume:10000};
+const company={dataSource:'END_OF_DAY',category:'A',ohlcvHistory:[candle]} as DseCompanyData;
+const market={dataSource:'END_OF_DAY',freshnessStatus:'END_OF_DAY',marketDate:'2026-12-09',marketStatus:'CLOSED'} as MarketOverviewData;
+test('reject sample and stale feeds',()=>{assert.deepEqual(completedBars({...company,dataSource:'SEED_BENCHMARK'},market,now),[]);assert.deepEqual(completedBars(company,{...market,freshnessStatus:'STALE'},now),[]);});
+test('reject synthetic and incomplete daily bars',()=>{assert.deepEqual(completedBars({...company,ohlcvHistory:[{...candle,synthetic:true}]},market,now),[]);assert.deepEqual(completedBars(company,{...market,marketStatus:'OPEN'},Date.parse('2026-12-09T05:00:00Z')),[]);});
+test('reject duplicate dates and invalid OHLC',()=>{assert.deepEqual(completedBars({...company,ohlcvHistory:[candle,candle]},market,now),[]);assert.deepEqual(completedBars({...company,ohlcvHistory:[{...candle,high:90}]},market,now),[]);});
+test('accept valid completed candle and reject insufficient history',()=>{assert.deepEqual(completedBars(company,market,now),[candle]);assert.equal(evaluateMasterSetup([candle]),null);assert.deepEqual(scanMasterBullish([company],market,0.4,now),[]);});
+test('reject invalid fee input',()=>{assert.equal(evaluateMasterSetup(Array(60).fill(candle),-1),null);});
