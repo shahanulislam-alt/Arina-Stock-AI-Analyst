@@ -3,6 +3,9 @@ export function requiresAdmin(method:string,path:string):boolean {
   const p=path.toLowerCase().replace(/\/+$/,'');
   const m=method.toUpperCase();
   if(p==='/api/admin/session')return true;
+  // Preview safety: billable AI and heavy manual refresh remain administrator-only until
+  // server-authenticated subscriber entitlements and quotas are implemented.
+  if(m==='POST'&&(['/api/dse/sync-live','/api/dse/ai-market-summary','/api/dse/ai-olhc-deep-dive','/api/dse/chatgpt-olhc-deep-dive','/api/dse/quantum-backtest'].includes(p)||p.startsWith('/api/ai/')||p.startsWith('/api/gemini/')||p.startsWith('/api/chatgpt/')))return true;
   if(p.startsWith('/api/subscription/'))return !(m==='GET'&&p==='/api/subscription/status')&&!(m==='POST'&&p==='/api/subscription/request');
   if(['/api/telegram/','/api/email/','/api/notifications/'].some(prefix=>p.startsWith(prefix)))return true;
   return m!=='GET'&&['/api/schedule/run','/api/dse/schedule-config','/api/dse/historical-performance/add','/api/dse/upload-csv','/api/dse/recalculate-olhc'].includes(p);
