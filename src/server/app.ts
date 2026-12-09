@@ -62,7 +62,7 @@ import { historicalPriceDb } from './historicalPriceDb.js';
 import { runOlhcChronologicalBacktest } from '../utils/olhcBacktestEngine.js';
 import { subscriptionStore } from './subscriptionStore.js';
 import { publicRequestSummary, stripSubscriptionSecrets } from './subscriptionResponse.js';
-import { requiresAdmin, isAdminEmail, validAdminPassword, issueAdminSession, verifyAdminSession, readAdminCookie, ADMIN_COOKIE, ADMIN_SESSION_SECONDS } from './adminAccess.js';
+import { requiresAdmin, isAdminEmail, validAdminPassword, MIN_ADMIN_PASSWORD_LENGTH, issueAdminSession, verifyAdminSession, readAdminCookie, ADMIN_COOKIE, ADMIN_SESSION_SECONDS } from './adminAccess.js';
 import { subscriptionEmailService, TEMPLATE_PLACEHOLDERS } from './subscriptionEmailService.js';
 import {
   runFullQuantumUniverseScan,
@@ -107,7 +107,12 @@ app.use((req,res,next)=>{
 app.get('/api/admin/session',(req,res)=>res.json({success:true,email:adminSessionEmail(req)}));
 app.post('/api/admin/login',express.json({limit:'8kb'}),(req,res)=>{
   res.setHeader('Cache-Control','no-store');
-  if(!adminSameOrigin(req)||!isAdminEmail(req.body?.email)||!validAdminPassword(process.env.ADMIN_LOGIN_PASSWORD,req.body?.password))return res.status(401).json({success:false,message:'Administrator sign-in failed.'});
+  if(!adminSameOrigin(req))return res.status(403).json({success:false,code:'ORIGIN_REJECTED',message:'Sign in from the application website.'});
+  if(!isAdminEmail(req.body?.email))return res.status(401).json({success:false,code:'INVALID_CREDENTIALS',message:'Administrator sign-in failed.'});
+  const password=process.env.ADMIN_LOGIN_PASSWORD;
+  const signingKey=process.env.ADMIN_API_TOKEN;
+  if(!password||password.length<MIN_ADMIN_PASSWORD_LENGTH||!signingKey||signingKey.length<32)return res.status(503).json({success:false,code:'ADMIN_CONFIG_REQUIRED',message:'Administrator runtime configuration is unavailable.'});
+  if(!validAdminPassword(password,req.body?.password))return res.status(401).json({success:false,code:'INVALID_CREDENTIALS',message:'Administrator sign-in failed.'});
   const session=issueAdminSession(req.body.email,process.env.ADMIN_API_TOKEN,process.env.ADMIN_LOGIN_PASSWORD);
   if(!session)return res.status(503).json({success:false,message:'Administrator login is not configured.'});
   res.setHeader('Set-Cookie',ADMIN_COOKIE+'='+session+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+ADMIN_SESSION_SECONDS);
