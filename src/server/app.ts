@@ -62,6 +62,7 @@ import { historicalPriceDb } from './historicalPriceDb.js';
 import { runOlhcChronologicalBacktest } from '../utils/olhcBacktestEngine.js';
 import { subscriptionStore } from './subscriptionStore.js';
 import { publicRequestSummary, stripSubscriptionSecrets } from './subscriptionResponse.js';
+import { requiresAdmin, validAdminToken } from './adminAccess.js';
 import { subscriptionEmailService, TEMPLATE_PLACEHOLDERS } from './subscriptionEmailService.js';
 import {
   runFullQuantumUniverseScan,
@@ -81,6 +82,18 @@ const __dirname = __filename ? path.dirname(__filename) : '';
 const rootDir = process.cwd();
 
 export const app = express();
+
+// Never trust client-side role flags or an email address as authorization.
+app.use((req, res, next) => {
+  if (!requiresAdmin(req.method, req.path)) return next();
+  res.setHeader('Cache-Control', 'no-store');
+  if (!validAdminToken(process.env.ADMIN_API_TOKEN, req.get('x-arina-admin-token'))) {
+    return res.status(401).json({success:false,message:'Administrator authorization required. Open the Approval Desk and unlock the admin API.'});
+  }
+  return next();
+});
+app.get('/api/admin/session', (_req, res) => res.json({success:true}));
+
 
 // Parse port with priority: process.env.PORT (Cloud Run / deployment) -> CLI flag -> default 3000
 const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
