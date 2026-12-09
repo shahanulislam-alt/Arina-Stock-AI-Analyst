@@ -1,5 +1,4 @@
 import { adminFetch } from '../utils/adminApi.js';
-import { AdminApiUnlock } from './AdminApiUnlock.js';
 import React, { useState, useEffect } from 'react';
 import {
   Clock,
@@ -357,7 +356,7 @@ function runDseDailyAnalysis() {
 
   return (
     <div className="space-y-6">
-      <AdminApiUnlock onChange={ok=>{if(ok)void loadAllData(true);else setNotificationHistory([]);}} />
+
       {/* Top Automated Scheduling Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
