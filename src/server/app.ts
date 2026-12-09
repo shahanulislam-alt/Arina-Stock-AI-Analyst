@@ -44,6 +44,7 @@ import {
   MIN_EXPECTED_QUOTES,
   LiveQuote,
   LiveSnapshot,
+  isPlausibleSessionDate,
 } from './dseLiveFeed.js';
 import { isCloudflareWorker, runtimeHooks } from './runtime.js';
 import { generateLongTermInvestmentCandidates } from '../utils/longTermEngine.js';
@@ -357,7 +358,11 @@ function markFeedFailure(err: unknown): void {
  * Every figure written here comes from DSE (or is a plain difference/sum of DSE figures).
  */
 function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
-  const sessionDate = snapshot.summary.marketDate ?? getDhakaTime().dateStr;
+  const sessionDate = snapshot.summary.marketDate;
+  if (!sessionDate || !isPlausibleSessionDate(sessionDate,new Date(snapshot.fetchedAtIso))) {
+    markFeedFailure(new Error('Snapshot session date unverified; no candles were written.'));
+    return {updatedCount:0};
+  }
   const nowBst = snapshot.fetchedAtBst;
   const quoteMap = new Map<string, LiveQuote>(snapshot.quotes.map((q) => [q.code, q]));
 
@@ -1036,6 +1041,7 @@ app.post('/api/dse/feed-live-quotes', async (req: Request, res: Response) => {
   }
 
   const snapshot = snapshotFromExternalFeed(body);
+  if (!snapshot.summary.marketDate) return res.status(422).json({success:false,message:'A valid source trading-session date is required.'});
   if (snapshot.quotes.length < MIN_EXPECTED_QUOTES) {
     return res.status(422).json({
       success: false,
