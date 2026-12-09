@@ -7,6 +7,8 @@ import {
   parseRecentMarketInfo,
   extractMarketPayload,
   buildSummary,
+  resolveSessionDate,
+  isPlausibleSessionDate,
   fetchLiveSnapshot,
   snapshotFromExternalFeed,
   normalizeExternalQuotes,
@@ -316,4 +318,12 @@ test('buildSummary trusts live market totals only when they match the price rows
   assert.equal(rejected.totalsSource, 'SUM_OF_ROWS');
   assert.equal(rejected.totalValueMn, 10760.45);
   assert.notEqual(rejected.advancing, 212); // breadth from the market endpoint is not used either
+});
+
+test('after midnight the date must come from matching session data, not fetch time',()=>{
+ const now=new Date('2026-12-09T19:32:00Z'); // 01:32 BST Dec 10
+ assert.equal(resolveSessionDate('2026-12-09',true,now),'2026-12-09');
+ assert.equal(resolveSessionDate(null,false,now),null);
+ assert.equal(resolveSessionDate('2026-12-10',true,now),null);
+ assert.equal(isPlausibleSessionDate('2026-12-11',new Date('2026-12-11T10:00:00Z')),false);
 });
