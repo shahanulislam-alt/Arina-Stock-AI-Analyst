@@ -188,7 +188,7 @@ test('fetchLiveSnapshot returns a real snapshot from a complete feed', async () 
     const u = String(url);
     if (u.includes('/api/live/prices')) return new Response(JSON.stringify(pricesPayload(MIN_EXPECTED_QUOTES + 50)), { status: 200 });
     if (u.includes('recent-market-info')) return new Response(JSON.stringify(officialPayload), { status: 200 });
-    if (u.includes('/api/live/market')) return new Response(JSON.stringify({ session: { phase: 'closed' } }), { status: 200 });
+    if (u.includes('/api/live/market')) return new Response(JSON.stringify({ session: { phase: 'closed', date: '2026-11-24' }, totals: { trades: (MIN_EXPECTED_QUOTES + 50)*10, volume: (MIN_EXPECTED_QUOTES + 50)*1000, turnover: (MIN_EXPECTED_QUOTES + 50)*1.5 } }), { status: 200 });
     return new Response('nope', { status: 404 });
   }) as typeof fetch;
   try {
