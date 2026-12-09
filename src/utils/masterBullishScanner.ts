@@ -115,10 +115,11 @@ export function simulateMasterExit(setup:{entry:number;stop:number;target:number
   }
   return exit('TIME',future[9].close);
 }
-export function backtestMasterHistory(bars:OHLCV[],feePct=0.4){
+export function backtestMasterHistory(bars:OHLCV[],feePct=0.4,fromDate?:string){
   let n=0,n15=0,h10=0,h15=0,stops10=0,expired10=0,sumNet10=0,sumNet15=0,signals=0;
   for(let i=Math.max(59,bars.length-260);i+10<bars.length;i++){
     const b=bars[i], prior=bars.slice(i-20,i);
+    if(fromDate&&b.date<fromDate)continue;
     // Cheap prefilter before full indicator calculation.
     if(b.volume<2*avg(prior.map(x=>x.volume))||b.close<Math.max(...prior.map(x=>x.high)))continue;
     const s=evaluateMasterSetup(bars.slice(0,i+1),feePct);
@@ -132,7 +133,7 @@ export function backtestMasterHistory(bars:OHLCV[],feePct=0.4){
   }
   return {n,n15,h10,h15,stops10,expired10,sumNet10,sumNet15,signals};
 }
-export function backtestMasterUniverse(companies:DseCompanyData[],feePct=0.4,now=Date.now()){
+export function backtestMasterUniverse(companies:DseCompanyData[],feePct=0.4,now=Date.now(),fromDate?:string){
   const total={symbols:0,signals:0,n:0,n15:0,h10:0,h15:0,stops10:0,expired10:0,sumNet10:0,sumNet15:0};
   const local=new Date(now+6*3600000),today=local.toISOString().slice(0,10);
   const seen=new Set<string>();
@@ -143,7 +144,7 @@ export function backtestMasterUniverse(companies:DseCompanyData[],feePct=0.4,now
     const bars=(c.ohlcvHistory||[]).filter(b=>b&&!b.synthetic&&!(b as OHLCV & {isSynthetic?:boolean}).isSynthetic&&/^\d{4}-\d{2}-\d{2}$/.test(b.date)&&Number.isFinite(Date.parse(b.date))&&b.date<today&&[b.open,b.high,b.low,b.close,b.volume].every(finite)&&b.low>0&&b.low<=Math.min(b.open,b.close)&&b.high>=Math.max(b.open,b.close,b.low)&&b.volume>0).sort((a,b)=>a.date.localeCompare(b.date));
     if(bars.length<70||new Set(bars.map(b=>b.date)).size!==bars.length)continue;
     total.symbols++;
-    const s=backtestMasterHistory(bars,feePct);
+    const s=backtestMasterHistory(bars,feePct,fromDate);
     total.signals+=s.signals;total.n+=s.n;total.n15+=s.n15;total.h10+=s.h10;total.h15+=s.h15;total.stops10+=s.stops10;total.expired10+=s.expired10;total.sumNet10+=s.sumNet10;total.sumNet15+=s.sumNet15;
   }
   return total;
