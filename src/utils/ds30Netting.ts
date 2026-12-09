@@ -35,7 +35,8 @@ export function analyzeDs30(companies:DseCompanyData[],market:MarketOverviewData
   const bars=c&&membershipValid?completedBars(c,market,now):[];
   // Use completed sessions only; avoid silently labeling an older stock observation as the market date.
   const last=bars[bars.length-1];
-  const ready=Boolean(last&&market.freshnessStatus==='END_OF_DAY'&&last.date===market.marketDate);
+  const recordDateSuspended=code==='LANKABAFIN'&&market.marketDate==='2026-12-09';
+  const ready=Boolean(!recordDateSuspended&&last&&market.freshnessStatus==='END_OF_DAY'&&last.date===market.marketDate);
   const one=ready?pressure(bars.slice(-1)):null;
   const five=ready&&bars.length>=5?pressure(bars.slice(-5)):null;
   const ten=ready&&bars.length>=10?pressure(bars.slice(-10)):null;
@@ -47,8 +48,7 @@ export function analyzeDs30(companies:DseCompanyData[],market:MarketOverviewData
   const macd=typeof h==='number'&&typeof prev==='number'&&Number.isFinite(h)&&Number.isFinite(prev)?h>prev?'Rising':h<prev?'Falling':'Flat':'N/A';
   const prior=bars.slice(-21,-1),avg=prior.length===20?prior.reduce((s,b)=>s+b.volume,0)/20:0;
   const rvol=one&&avg>0?one.volume/avg:null;
-  // DSE record-date notice, 9 Dec 2026 only; never carry this status to another session.
-  const recordDateSuspended=code==='LANKABAFIN'&&market.marketDate==='2026-12-09';
+  // DSE record-date notice applies to this date only.
   const unavailableReason=!membershipValid?'Roster requires review':recordDateSuspended?'Record-date suspension (9 Dec 2026)':!c?'Symbol not found or ambiguous':market.freshnessStatus!=='END_OF_DAY'?'Completed EOD feed required':!ready?'Missing valid candle for market session':!one?'Invalid or zero-volume candle':null;
   const status=!one?'Unavailable':one.pct>=20?'Positive pressure':one.pct<=-20?'Negative pressure':'Balanced';
   return {code,actualCode:c?.tradingCode??null,name:c?.companyName??code,sector:c?.sector??null,date:ready?last.date:null,close:ready?last.close:null,one,five,ten,rsi,cmf,macd,rvol,status,unavailableReason};
