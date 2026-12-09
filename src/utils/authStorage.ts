@@ -187,7 +187,11 @@ export async function authenticateUser(
   if(isOwnerEmail(cleanEmail)){
     try{
       const res=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:cleanEmail,password:pass}),cache:'no-store',credentials:'same-origin'});
-      if(!res.ok||!(await res.json()).success)return {success:false,error:'Administrator sign-in failed. Check your configured administrator password.'};
+      const data=await res.json().catch(()=>null);
+      if(!res.ok||!data?.success){
+        const error=data?.code==='ADMIN_CONFIG_REQUIRED'?'Administrator runtime configuration is missing or invalid. Verify the preview runtime secrets in Cloudflare.':data?.code==='ORIGIN_REJECTED'?'The server rejected the browser origin. Open the correct application URL and retry.':res.status>=500?'Administrator login service is unavailable. Check the Worker logs.':res.status===401?'Administrator sign-in failed. Check your configured password.':'Unexpected sign-in response (HTTP '+res.status+'). Check the Worker logs.';
+        return {success:false,error};
+      }
       getRegisteredAccounts(); // purge legacy browser-stored admin passwords
       const user=cleanEmail===OWNER_EMAIL?getOwnerProfile():getAdminProfile();
       saveCurrentUser(user,rememberMe);return {success:true,user};
