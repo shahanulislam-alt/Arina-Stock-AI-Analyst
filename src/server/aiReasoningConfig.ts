@@ -48,6 +48,7 @@ export function recordOpenAiQuotaExhaustion(): void {
 }
 
 export function getOpenAiClient(): OpenAI | null {
+  if(process.env.PAID_AI_ENABLED!=='true')return null;
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey || !apiKey.trim()) {
     return null;
@@ -90,6 +91,7 @@ export interface ReasoningExecutionResult {
  * Automatically falls back to deterministic emulation if quota is exhausted or client unavailable.
  */
 async function tryGroqFallback(params: { prompt: string; systemPrompt?: string; responseJson?: boolean }, startTime: number, reason: string): Promise<ReasoningExecutionResult | null> {
+  if(process.env.PAID_AI_ENABLED!=='true')return null;
   const groqKey = (process.env.GROQ_API_KEY || '').replace(/[\r\n\s"']/g, '');
   if (!groqKey) return null;
   try {
