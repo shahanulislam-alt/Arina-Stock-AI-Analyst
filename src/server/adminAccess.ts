@@ -18,8 +18,9 @@ export const ADMIN_SESSION_SECONDS = 8*60*60;
 export function isAdminEmail(email:unknown):email is string{
   return typeof email==='string' && ['admin@arinaplatform.com','shahanul.islam@gmail.com'].includes(email.trim().toLowerCase());
 }
+export const MIN_ADMIN_PASSWORD_LENGTH = 10;
 export function validAdminPassword(expected:string|undefined,provided:unknown):boolean{
-  if(!expected||expected.length<16||typeof provided!=='string'||provided.length>1024)return false;
+  if(!expected||expected.length<MIN_ADMIN_PASSWORD_LENGTH||typeof provided!=='string'||provided.length>1024)return false;
   const digest=(s:string)=>createHash('sha256').update(s).digest();
   return timingSafeEqual(digest(expected),digest(provided));
 }
@@ -27,12 +28,12 @@ function sessionSignature(payload:string,secret:string,password:string){
   return createHmac('sha256',secret).update('arina-admin-v1:').update(createHash('sha256').update(password).digest()).update(payload).digest('hex');
 }
 export function issueAdminSession(email:string,secret:string|undefined,password:string|undefined,now=Date.now()):string|null{
-  if(!isAdminEmail(email)||!secret||secret.length<32||!password||password.length<16)return null;
+  if(!isAdminEmail(email)||!secret||secret.length<32||!password||password.length<MIN_ADMIN_PASSWORD_LENGTH)return null;
   const payload=Buffer.from(JSON.stringify({email:email.trim().toLowerCase(),exp:Math.floor(now/1000)+ADMIN_SESSION_SECONDS})).toString('base64url');
   return payload+'.'+sessionSignature(payload,secret,password);
 }
 export function verifyAdminSession(value:string|undefined,secret:string|undefined,password:string|undefined,now=Date.now()):string|null{
-  if(!value||value.length>2048||!secret||secret.length<32||!password||password.length<16)return null;
+  if(!value||value.length>2048||!secret||secret.length<32||!password||password.length<MIN_ADMIN_PASSWORD_LENGTH)return null;
   const parts=value.split('.');
   if(parts.length!==2||!/^[-_a-zA-Z0-9]+$/.test(parts[0])||! /^[a-f0-9]{64}$/.test(parts[1]))return null;
   const expected=sessionSignature(parts[0],secret,password);
