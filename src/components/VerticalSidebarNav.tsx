@@ -9,6 +9,7 @@ export type TabType =
   | 'approvals'
   | 'payment'
   | 'orderbook'
+  | 'ds30-netting'
   | 'vsa-tracker'
   | 'scanner'
   | 'bullish-scanner'
@@ -47,7 +48,7 @@ interface VerticalSidebarNavProps {
 }
 
 const navigationGroups: { title: string; ids: TabType[] }[] = [
-  { title: 'Market Overview', ids: ['overview', 'candlestick', 'long-term', 'orderbook'] },
+  { title: 'Market Overview', ids: ['overview', 'candlestick', 'long-term', 'orderbook', 'ds30-netting'] },
   {
     title: 'Scanners & Indicators',
     ids: ['master-bullish', 'vsa-tracker', 'scanner', 'bullish-scanner', 'rsi-macd-scanner', 'sbm-10', 'macd-signals', 'potential-bullish-candidate', 'technical', 'fundamental'],
