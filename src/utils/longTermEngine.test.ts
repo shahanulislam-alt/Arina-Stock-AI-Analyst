@@ -1,54 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  analyzeStockLongTerm,
-  generateLongTermInvestmentCandidates,
-} from './longTermEngine.js';
-import { buildSeedDatabase } from '../data/dseSeedData.js';
+import {analyzeStockLongTerm,generateLongTermInvestmentCandidates} from './longTermEngine.js';
+import {buildSeedDatabase} from '../data/dseSeedData.js';
+import type {DseCompanyData} from '../types/dse.js';
 
-test('analyzeStockLongTerm filters out Category Z stocks', () => {
-  const companies = buildSeedDatabase('SEED_BENCHMARK');
-  const zStock = companies.find((c) => c.category === 'Z') || {
-    ...companies[0],
-    category: 'Z',
-  };
-  const analysis3M = analyzeStockLongTerm(zStock, '3M');
-  const analysis6M = analyzeStockLongTerm(zStock, '6M');
-
-  assert.equal(analysis3M, null, 'Category Z must be excluded from 3M investment');
-  assert.equal(analysis6M, null, 'Category Z must be excluded from 6M investment');
+// Synthetic fixture only: the source tag exercises the valuation gate, not real issuer verification.
+function fixture():DseCompanyData {
+ const c=buildSeedDatabase('SEED_BENCHMARK')[0];
+ return {...c,category:'A',technicals:{...c.technicals,currentPrice:100},fundamentals:{...c.fundamentals,dataSource:'VERIFIED_ISSUER_FILINGS',pe:10,eps:10,epsGrowthYoY:20,nav:120,roe:20,debtToEquity:0.3,dividendYield:5,nocfps:12}};
+}
+test('unverified seed and legacy data cannot produce either long-term valuation',()=>{
+ const companies=buildSeedDatabase('SEED_BENCHMARK');
+ assert.ok(companies.length>0);
+ for(const horizon of ['3M','6M'] as const){
+   assert.deepEqual(generateLongTermInvestmentCandidates(companies,horizon,5),[]);
+   assert.equal(analyzeStockLongTerm({...fixture(),fundamentals:{...fixture().fundamentals,dataSource:'UNVERIFIED LEGACY ESTIMATES'}},horizon),null);
+ }
 });
-
-test('analyzeStockLongTerm generates 3M analysis with 3 milestones and valid safety margin', () => {
-  const companies = buildSeedDatabase('SEED_BENCHMARK');
-  const squr = companies.find((c) => c.tradingCode === 'SQURPHARMA') || companies[0];
-
-  const res = analyzeStockLongTerm(squr, '3M');
-  if (res) {
-    assert.equal(res.horizon, '3M');
-    assert.equal(res.milestones.length, 3);
-    assert.ok(res.projectedTargetMin > res.currentPrice);
-    assert.ok(res.invalidationStopLoss < res.currentPrice);
-    assert.ok(res.safetyMarginPct > 0);
-    assert.ok(res.catalysts.length >= 2);
-  }
+test('category Z excluded even with verified-source tag',()=>{
+ const c={...fixture(),category:'Z' as const};
+ for(const h of ['3M','6M'] as const)assert.equal(analyzeStockLongTerm(c,h),null);
 });
-
-test('generateLongTermInvestmentCandidates returns qualified ranked candidates for 3M and 6M', () => {
-  const companies = buildSeedDatabase('SEED_BENCHMARK');
-  const candidates3M = generateLongTermInvestmentCandidates(companies, '3M', 5);
-  const candidates6M = generateLongTermInvestmentCandidates(companies, '6M', 5);
-
-  assert.ok(candidates3M.length > 0, 'Should return 3M candidates');
-  assert.ok(candidates6M.length > 0, 'Should return 6M candidates');
-
-  candidates3M.forEach((c) => {
-    assert.equal(c.horizon, '3M');
-    assert.ok(c.projectedReturnPct > 0);
-  });
-
-  candidates6M.forEach((c) => {
-    assert.equal(c.horizon, '6M');
-    assert.ok(c.projectedReturnPct > 0);
-  });
+test('3M model still calculates on a controlled eligible test fixture',()=>{
+ const c=fixture(),res=analyzeStockLongTerm(c,'3M');
+ assert.ok(res,'eligible fixture must generate a model result');
+ assert.equal(res.horizon,'3M');
+ assert.equal(res.milestones.length,3);
+ assert.ok(res.projectedTargetMin>res.currentPrice);
+ assert.ok(res.invalidationStopLoss<res.currentPrice);
+ assert.ok(res.safetyMarginPct>0);
+ const ranked=generateLongTermInvestmentCandidates([c],'3M',5);
+ assert.equal(ranked.length,1);
 });
