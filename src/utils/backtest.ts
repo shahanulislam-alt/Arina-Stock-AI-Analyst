@@ -40,11 +40,17 @@ export function runHistoricalBacktest(
   const allTrades: BacktestTrade[] = [];
   const sectorTradeMap = new Map<DseSector, BacktestTrade[]>();
 
-  const totalCostPct = opts.brokerageFeePct + opts.slippagePct;
+  const fee = opts.brokerageFeePct / 100;
+  const slip = opts.slippagePct / 100;
+  if (![fee,slip,opts.target1Pct,opts.target2Pct,opts.maxHoldingSessions,opts.stopLossAtrMultiplier,opts.minRsi,opts.maxRsi].every(Number.isFinite)||fee<0||fee>=0.05||slip<0||slip>=0.05||opts.target1Pct<=0||opts.target2Pct<opts.target1Pct||!Number.isInteger(opts.maxHoldingSessions)||opts.maxHoldingSessions<1||opts.maxHoldingSessions>60||opts.stopLossAtrMultiplier<=0||opts.minRsi<0||opts.maxRsi>100||opts.minRsi>opts.maxRsi) return runHistoricalBacktest([],defaultOptions);
+  const today=new Date(Date.now()+6*3600000).toISOString().slice(0,10);
+  const seen=new Set<string>();
 
   for (const company of companies) {
-    const history = company.ohlcvHistory;
-    if (history.length < 50) continue;
+    if(seen.has(company.tradingCode)||!['LIVE_DSE','END_OF_DAY','DELAYED_FEED','HISTORICAL_IMPORT'].includes(company.dataSource))continue;
+    seen.add(company.tradingCode);
+    const history=(company.ohlcvHistory||[]).filter(b=>b&&!b.synthetic&&!(b as OHLCV & {isSynthetic?:boolean}).isSynthetic&&/^\d{4}-\d{2}-\d{2}$/.test(b.date)&&Number.isFinite(Date.parse(b.date))&&b.date<today&&[b.open,b.high,b.low,b.close,b.volume].every(Number.isFinite)&&b.low>0&&b.high>=Math.max(b.open,b.close)&&b.low<=Math.min(b.open,b.close)&&b.volume>0).sort((a,b)=>a.date.localeCompare(b.date));
+    if (history.length < 50 || new Set(history.map(b=>b.date)).size!==history.length) continue;
 
     const closes = history.map((c) => c.close);
     const rsiArr = calculateRSI(closes, 14);
@@ -62,7 +68,7 @@ export function runHistoricalBacktest(
     } | null = null;
 
     // Scan day by day avoiding look-ahead bias
-    for (let i = 40; i < history.length - 1; i++) {
+    for (let i = 40; i < history.length; i++) {
       const currentCandle = history[i];
       const rsi = rsiArr[i];
       const sma20 = sma20Arr[i];
@@ -71,7 +77,7 @@ export function runHistoricalBacktest(
 
       // If in a trade, evaluate next sessions
       if (activeTrade) {
-        const holdingDays = i - activeTrade.entryIndex;
+        const holdingDays = i - activeTrade.entryIndex + 1;
         const currentHigh = currentCandle.high;
         const currentLow = currentCandle.low;
 
@@ -83,7 +89,7 @@ export function runHistoricalBacktest(
 
         // Check if Stop Loss breached
         if (currentLow <= activeTrade.stopLoss) {
-          exitPrice = activeTrade.stopLoss;
+          exitPrice = Math.min(currentCandle.open, activeTrade.stopLoss);
           exitReason = 'STOP_LOSS';
           hitStopLoss = true;
         } else if (currentHigh >= activeTrade.target2Price) {
@@ -91,19 +97,21 @@ export function runHistoricalBacktest(
           exitReason = 'TARGET_2';
           hitTarget1 = true;
           hitTarget2 = true;
-        } else if (currentHigh >= activeTrade.target1Price && holdingDays >= 7) {
+        } else if (currentHigh >= activeTrade.target1Price) {
           exitPrice = activeTrade.target1Price;
           exitReason = 'TARGET_1';
           hitTarget1 = true;
         } else if (holdingDays >= opts.maxHoldingSessions) {
           exitPrice = currentCandle.close;
           exitReason = 'TIME_EXPIRY_10D';
-          if (currentHigh >= activeTrade.target1Price) hitTarget1 = true;
+
         }
 
         if (exitPrice !== null && exitReason !== null) {
+          // Entry price already includes entry slippage; apply exit slippage once.
+          exitPrice = exitPrice * (1-slip);
           const grossReturn = ((exitPrice - activeTrade.entryPrice) / activeTrade.entryPrice) * 100;
-          const netReturn = grossReturn - totalCostPct;
+          const netReturn = (exitPrice*(1-fee)/(activeTrade.entryPrice*(1+fee))-1)*100;
 
           const trade: BacktestTrade = {
             tradingCode: company.tradingCode,
@@ -140,6 +148,7 @@ export function runHistoricalBacktest(
       const isVolConfirmed = currentCandle.volume >= avgVol * 1.1;
 
       if (
+        i + opts.maxHoldingSessions < history.length &&
         sma20 !== null &&
         sma50 !== null &&
         currentCandle.close > sma20 &&
@@ -151,11 +160,12 @@ export function runHistoricalBacktest(
       ) {
         // Enter next day open with slippage
         const nextCandle = history[i + 1];
-        const entryPrice = Number((nextCandle.open * (1 + opts.slippagePct / 100)).toFixed(1));
+        const entryPrice = Math.ceil(nextCandle.open * (1 + slip)*10-1e-9)/10;
         const stopLoss = Number((entryPrice - atr * opts.stopLossAtrMultiplier).toFixed(1));
         const target1Price = Number((entryPrice * (1 + opts.target1Pct / 100)).toFixed(1));
         const target2Price = Number((entryPrice * (1 + opts.target2Pct / 100)).toFixed(1));
 
+        if(entryPrice>nextCandle.high||stopLoss<=0||stopLoss>=entryPrice||target1Price<=entryPrice||target2Price<target1Price)continue;
         activeTrade = {
           entryIndex: i + 1,
           entryDate: nextCandle.date,
@@ -194,17 +204,9 @@ export function runHistoricalBacktest(
   const target1HitRatePct = totalTrades > 0 ? Number(((hitT1Count / totalTrades) * 100).toFixed(1)) : 0;
   const target2HitRatePct = totalTrades > 0 ? Number(((hitT2Count / totalTrades) * 100).toFixed(1)) : 0;
 
-  // Calculate Cumulative Drawdown
-  let peak = 100;
-  let equity = 100;
-  let maxDrawdownPct = 0;
-
-  for (const trade of allTrades) {
-    equity = equity * (1 + trade.netReturnPct / 100);
-    if (equity > peak) peak = equity;
-    const dd = ((peak - equity) / peak) * 100;
-    if (dd > maxDrawdownPct) maxDrawdownPct = dd;
-  }
+  // Realized-equity drawdown for a single capital slot; no overlapping positions.
+  // This is not mark-to-market drawdown or a multi-position portfolio.
+  const {maxDrawdownPct,drawdownSampleTrades}=singleSlotDrawdown(allTrades);
 
   // Sector breakdown
   const sectorBreakdown: BacktestResult['sectorBreakdown'] = [];
@@ -230,6 +232,7 @@ export function runHistoricalBacktest(
     profitFactor,
     expectedReturnPerTradePct,
     maxDrawdownPct: Number(maxDrawdownPct.toFixed(1)),
+    drawdownSampleTrades,
     target1HitRatePct,
     target2HitRatePct,
     trades: allTrades,
@@ -240,4 +243,14 @@ export function runHistoricalBacktest(
       holdingMaxSessions: opts.maxHoldingSessions,
     },
   };
+}
+
+export function singleSlotDrawdown(trades:Pick<BacktestTrade,'entryDate'|'exitDate'|'tradingCode'|'netReturnPct'>[]){
+  let peak=100,equity=100,maxDrawdownPct=0,drawdownSampleTrades=0,lastExit='';
+  for(const trade of [...trades].sort((a,b)=>a.entryDate.localeCompare(b.entryDate)||a.tradingCode.localeCompare(b.tradingCode)||a.exitDate.localeCompare(b.exitDate))){
+    if(trade.entryDate<=lastExit||trade.exitDate<trade.entryDate||!Number.isFinite(trade.netReturnPct)||trade.netReturnPct<=-100)continue;
+    equity*=1+trade.netReturnPct/100;peak=Math.max(peak,equity);maxDrawdownPct=Math.max(maxDrawdownPct,(peak-equity)/peak*100);
+    lastExit=trade.exitDate;drawdownSampleTrades++;
+  }
+  return {maxDrawdownPct,drawdownSampleTrades};
 }
