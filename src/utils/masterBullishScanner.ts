@@ -12,12 +12,12 @@ export function completedBars(c:DseCompanyData, market:MarketOverviewData, now=D
   const cutoff=local.getUTCHours()*60+local.getUTCMinutes()<870;
   if (!['LIVE_DSE','END_OF_DAY','DELAYED_FEED'].includes(c.dataSource) || !['LIVE_DSE','END_OF_DAY','DELAYED_FEED'].includes(market.dataSource)) return [];
   if (!['LIVE','END_OF_DAY'].includes(market.freshnessStatus) || market.feedError || !market.marketDate) return [];
-  if (Date.parse(today)-Date.parse(market.marketDate)>4*86400000 || market.marketDate>today) return [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(market.marketDate) || !Number.isFinite(Date.parse(market.marketDate)) || Date.parse(today)-Date.parse(market.marketDate)>4*86400000 || market.marketDate>today) return [];
   const rows=(c.ohlcvHistory||[]).filter(b=>b && !b.synthetic && !(b as OHLCV & {isSynthetic?:boolean}).isSynthetic && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && b.date<=market.marketDate! && b.date<=today && !(b.date===today && (cutoff||market.marketStatus==='OPEN'||market.marketStatus==='PRE_OPEN')) && [b.open,b.high,b.low,b.close,b.volume].every(finite) && b.low>0 && b.high>=Math.max(b.open,b.close,b.low) && b.low<=Math.min(b.open,b.close) && b.volume>0);
   const sorted=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
   if(new Set(sorted.map(b=>b.date)).size!==sorted.length) return [];
   const last=sorted[sorted.length-1];
-  if(!last || Date.parse(market.marketDate)-Date.parse(last.date)>3*86400000) return [];
+  if(!last || !Number.isFinite(Date.parse(last.date)) || Date.parse(market.marketDate)-Date.parse(last.date)>3*86400000) return [];
   return sorted;
 }
 export function evaluateMasterSetup(bars:OHLCV[], feePct=0.4) {
@@ -53,6 +53,8 @@ export function scanMasterBullish(companies:DseCompanyData[], market:MarketOverv
   return eligible.flatMap(c=>{
     const setup=evaluateMasterSetup(c.ohlcvHistory,feePct);
     if(!setup) return [];
+    // Require meaningful daily traded value, not just a large relative-volume ratio.
+    if(avg(c.ohlcvHistory.slice(-20).map(b=>b.close*b.volume))<1000000) return [];
     const sbm=scanSbm10Companies([c])[0];
     if(!sbm||sbm.signal!=='GREEN'||sbm.adx<20||sbm.plusDi<=sbm.minusDi||sbm.bullishDays<2||c.bullTrap?.isBullTrapRisk||c.bullTrapAssessment?.isBullTrapRisk) return [];
     const sector=market.sectorPerformance?.find(s=>s.sector===c.sector);
