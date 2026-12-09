@@ -10,6 +10,8 @@ export function analyzeStockLongTerm(
   company: DseCompanyData,
   horizon: LongTermHorizon
 ): LongTermStockAnalysis | null {
+  // Keep legacy valuation outputs disabled until a complete field-level issuer dataset and model are validated.
+  if (!company.fundamentals || company.fundamentals.dataSource !== 'VERIFIED_ISSUER_FILINGS') return null;
   // Strict exclusion of Category Z and delinquent or distressed equities
   if (company.category === 'Z' || company.category === '-') {
     return null;
