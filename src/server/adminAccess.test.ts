@@ -31,3 +31,8 @@ test('administrator accepts ten-character private passwords but rejects shorter 
  assert.equal(verifyAdminSession(session,key,password),email);
  assert.equal(issueAdminSession(email,key,password.slice(1)),null);
 });
+
+test('preview protects cost-bearing and heavy analysis endpoints with administrator sessions',()=>{
+ for(const p of ['/api/dse/sync-live','/api/dse/ai-market-summary','/api/dse/ai-olhc-deep-dive','/api/dse/chatgpt-olhc-deep-dive','/api/dse/quantum-backtest','/api/ai/quantum-explain','/api/ai/compare-stock','/api/gemini/analyze-stock','/api/chatgpt/analyze-stock'])assert.equal(requiresAdmin('POST',p),true);
+ assert.equal(requiresAdmin('GET','/api/dse/data'),false);
+});
