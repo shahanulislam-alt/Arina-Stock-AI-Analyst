@@ -8,13 +8,18 @@ const avg = (a: number[]) => a.reduce((s,v)=>s+v,0)/a.length;
 const up = (v:number) => Math.ceil((v-1e-9)*10)/10;
 const down = (v:number) => Math.floor((v+1e-9)*10)/10;
 const finite = (v:unknown): v is number => typeof v==='number' && Number.isFinite(v);
+export function validSessionDate(value:unknown):value is string{
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const d=new Date(value+'T00:00:00Z');
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value&&d.getUTCDay()<=4;
+}
 export function completedBars(c:DseCompanyData, market:MarketOverviewData, now=Date.now()): OHLCV[] {
   const local=new Date(now+6*3600000), today=local.toISOString().slice(0,10);
   const cutoff=local.getUTCDay()>4 || local.getUTCHours()*60+local.getUTCMinutes()<870;
   if (!['LIVE_DSE','END_OF_DAY','DELAYED_FEED'].includes(c.dataSource) || !['LIVE_DSE','END_OF_DAY','DELAYED_FEED'].includes(market.dataSource)) return [];
   if (!['LIVE','END_OF_DAY'].includes(market.freshnessStatus) || market.feedError || !market.marketDate) return [];
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(market.marketDate) || !Number.isFinite(Date.parse(market.marketDate)) || Date.parse(today)-Date.parse(market.marketDate)>4*86400000 || market.marketDate>today) return [];
-  const rows=(c.ohlcvHistory||[]).filter(b=>b && !b.synthetic && !(b as OHLCV & {isSynthetic?:boolean}).isSynthetic && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && b.date<=market.marketDate! && b.date<=today && !(b.date===today && (cutoff||market.marketStatus==='OPEN'||market.marketStatus==='PRE_OPEN')) && [b.open,b.high,b.low,b.close,b.volume].every(finite) && b.low>0 && b.high>=Math.max(b.open,b.close,b.low) && b.low<=Math.min(b.open,b.close) && b.volume>0);
+  if (!validSessionDate(market.marketDate) || Date.parse(today)-Date.parse(market.marketDate)>4*86400000 || market.marketDate>today) return [];
+  const rows=(c.ohlcvHistory||[]).filter(b=>b && !b.synthetic && !(b as OHLCV & {isSynthetic?:boolean}).isSynthetic && validSessionDate(b.date) && b.date<=market.marketDate! && b.date<=today && !(b.date===today && (cutoff||market.marketStatus==='OPEN'||market.marketStatus==='PRE_OPEN')) && [b.open,b.high,b.low,b.close,b.volume].every(finite) && b.low>0 && b.high>=Math.max(b.open,b.close,b.low) && b.low<=Math.min(b.open,b.close) && b.volume>0);
   const sorted=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
   if(new Set(sorted.map(b=>b.date)).size!==sorted.length) return [];
   const last=sorted[sorted.length-1];
@@ -74,7 +79,7 @@ export function analyzeMasterUniverse(companies:DseCompanyData[], market:MarketO
     const sbm=scanSbm10Companies([c])[0];
     if(!sbm||sbm.signal!=='GREEN'||sbm.adx<20||sbm.plusDi<=sbm.minusDi||sbm.bullishDays<2||c.bullTrap?.isBullTrapRisk||c.bullTrapAssessment?.isBullTrapRisk){reject(c.tradingCode,'Sustained momentum / ADX / bull-trap gate failed');return [];}
     const sector=market.sectorPerformance?.find(s=>s.sector===c.sector);
-    const marketPoints=(market.indicesAvailable===true&&market.dsexChangePct>0?3:0)+(sector&&sector.avgChangePct>0?2:0);
+    const marketPoints=(market.indicesAvailable===true&&market.indicesAsOf===market.marketDate&&market.dsexChangePct>0?3:0)+(sector&&sector.avgChangePct>0?2:0);
     // Fundamental values are not scored: their provenance is not yet independently verified.
     const breakdown={momentum:17+(setup.rsiRising?3:0),volume:17+(setup.rvol>=2.5?3:0),priceAction:12+(setup.closePosition>=0.85?3:0),moneyFlow:12+(setup.cmf>=0.1?3:0),trend:8+(sbm.adx>=25?2:0),structure:8+(setup.t15!==null?2:0),market:marketPoints,fundamentals:0};
     const score=Object.values(breakdown).reduce((sum,n)=>sum+n,0);
@@ -141,7 +146,7 @@ export function backtestMasterUniverse(companies:DseCompanyData[],feePct=0.4,now
     if(seen.has(c.tradingCode)||!['A','B'].includes(c.category)||c.fundamentals?.listingStatus==='Suspended'||c.fundamentals?.listingStatus==='Delisted'||!['LIVE_DSE','END_OF_DAY','DELAYED_FEED','HISTORICAL_IMPORT'].includes(c.dataSource))continue;
     seen.add(c.tradingCode);
     // Exclude today's bar even after close: history-only research does not depend on the current feed.
-    const bars=(c.ohlcvHistory||[]).filter(b=>b&&!b.synthetic&&!(b as OHLCV & {isSynthetic?:boolean}).isSynthetic&&/^\d{4}-\d{2}-\d{2}$/.test(b.date)&&Number.isFinite(Date.parse(b.date))&&b.date<today&&[b.open,b.high,b.low,b.close,b.volume].every(finite)&&b.low>0&&b.low<=Math.min(b.open,b.close)&&b.high>=Math.max(b.open,b.close,b.low)&&b.volume>0).sort((a,b)=>a.date.localeCompare(b.date));
+    const bars=(c.ohlcvHistory||[]).filter(b=>b&&!b.synthetic&&!(b as OHLCV & {isSynthetic?:boolean}).isSynthetic&&validSessionDate(b.date)&&Number.isFinite(Date.parse(b.date))&&b.date<today&&[b.open,b.high,b.low,b.close,b.volume].every(finite)&&b.low>0&&b.low<=Math.min(b.open,b.close)&&b.high>=Math.max(b.open,b.close,b.low)&&b.volume>0).sort((a,b)=>a.date.localeCompare(b.date));
     if(bars.length<70||new Set(bars.map(b=>b.date)).size!==bars.length)continue;
     total.symbols++;
     const s=backtestMasterHistory(bars,feePct,fromDate);
