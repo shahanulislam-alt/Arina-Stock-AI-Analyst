@@ -9,11 +9,11 @@ export const DS30_SOURCE='https://dse-web-storage.s3.ap-southeast-1.amazonaws.co
 export const DS30_EFFECTIVE='2026-07-19';
 export const DS30_REVIEW_BY='2027-01-01';
 export const DS30_MEMBERS=[
- 'BSC','BSRMLTD','BSCCL','BEACONPHAR','BXPHARMA','BRACBANK','BATBC','BSRMSTEEL','DELTALIFE','EBL',
+ 'BSC','BSRMLTD','BSCPLC','BEACONPHAR','BXPHARMA','BRACBANK','BATBC','BSRMSTEEL','DELTALIFE','EBL',
  'FINEFOODS','GP','IDLC','JAMUNAOIL','LHBL','LANKABAFIN','MPETROLEUM','MJLBD','OLYMPIC','PADMAOIL',
  'POWERGRID','PRIMEBANK','PUBALIBANK','RENATA','ROBI','SQURPHARMA','LOVELLO','ACMELAB','CITYBANK','WALTONHIL'
 ] as const;
-const aliases:Record<string,string>={LHBL:'LHB',EBL:'EASTERNBANK'};
+const aliases:Record<string,string>={LHBL:'LHB',EBL:'EASTERNBANK',BSCPLC:'BSCCL'};
 export function pressure(bars:OHLCV[]){
  if(!bars.length)return null;
  let volume=0,net=0;
@@ -47,8 +47,11 @@ export function analyzeDs30(companies:DseCompanyData[],market:MarketOverviewData
   const macd=typeof h==='number'&&typeof prev==='number'&&Number.isFinite(h)&&Number.isFinite(prev)?h>prev?'Rising':h<prev?'Falling':'Flat':'N/A';
   const prior=bars.slice(-21,-1),avg=prior.length===20?prior.reduce((s,b)=>s+b.volume,0)/20:0;
   const rvol=one&&avg>0?one.volume/avg:null;
+  // DSE record-date notice, 9 Dec 2026 only; never carry this status to another session.
+  const recordDateSuspended=code==='LANKABAFIN'&&market.marketDate==='2026-12-09';
+  const unavailableReason=!membershipValid?'Roster requires review':recordDateSuspended?'Record-date suspension (9 Dec 2026)':!c?'Symbol not found or ambiguous':market.freshnessStatus!=='END_OF_DAY'?'Completed EOD feed required':!ready?'Missing valid candle for market session':!one?'Invalid or zero-volume candle':null;
   const status=!one?'Unavailable':one.pct>=20?'Positive pressure':one.pct<=-20?'Negative pressure':'Balanced';
-  return {code,actualCode:c?.tradingCode??null,name:c?.companyName??code,sector:c?.sector??null,date:ready?last.date:null,close:ready?last.close:null,one,five,ten,rsi,cmf,macd,rvol,status};
+  return {code,actualCode:c?.tradingCode??null,name:c?.companyName??code,sector:c?.sector??null,date:ready?last.date:null,close:ready?last.close:null,one,five,ten,rsi,cmf,macd,rvol,status,unavailableReason};
  });
  return {rows,membershipValid,matched:rows.filter(r=>r.actualCode).length,available:rows.filter(r=>r.one).length,positive:rows.filter(r=>r.status==='Positive pressure').length,negative:rows.filter(r=>r.status==='Negative pressure').length,balanced:rows.filter(r=>r.status==='Balanced').length};
 }
