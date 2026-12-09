@@ -1,3 +1,4 @@
+import { adminFetch } from '../utils/adminApi.js';
 import React, { useState } from 'react';
 import {
   Upload,
@@ -63,7 +64,7 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
     setValidationErrors([]);
 
     try {
-      const res = await fetch('/api/dse/upload-csv', {
+      const res = await adminFetch('/api/dse/upload-csv', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ csvContent }),
