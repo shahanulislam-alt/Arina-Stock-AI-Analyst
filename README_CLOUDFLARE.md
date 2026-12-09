@@ -112,3 +112,8 @@ npm run lint && npm test
   for production.
 - **Admin routes are not authenticated** (see CHANGES_AND_FINDINGS.md, "Security"). Protect them with
   Cloudflare Access before you accept real payments.
+
+
+### Preview build configuration (npm)
+
+The repository uses `package-lock.json` as its dependency lockfile. In Workers Builds, configure both production and the individual preview tracking branch to use `npm ci && npm run build` with the build-time variable `SKIP_DEPENDENCY_INSTALL=true`. Use `npx wrangler deploy` only for production and `npx wrangler preview` for branch previews. Save the configuration before triggering a new commit build. Inspect the actual build log to confirm the effective settings. Keep preview runtime secrets and state bindings separate from production; do not import production credentials or writable state solely to test a preview.
