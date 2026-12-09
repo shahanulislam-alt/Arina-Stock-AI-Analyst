@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {DseCompanyData,MarketOverviewData,OHLCV} from '../types/dse.js';
-import {completedBars,evaluateMasterSetup,scanMasterBullish,simulateMasterExit,backtestMasterUniverse,analyzeMasterUniverse} from './masterBullishScanner.js';
+import {validSessionDate,completedBars,evaluateMasterSetup,scanMasterBullish,simulateMasterExit,backtestMasterUniverse,analyzeMasterUniverse} from './masterBullishScanner.js';
 const now=Date.parse('2026-12-09T10:00:00Z');
 const candle:OHLCV={date:'2026-12-09',open:100,high:102,low:99,close:101,volume:10000};
 const company={dataSource:'END_OF_DAY',category:'A',ohlcvHistory:[candle]} as DseCompanyData;
@@ -23,4 +23,12 @@ test('universe research does not invent results for insufficient or benchmark hi
 test('screening diagnostics account for every excluded input and never rank stale feeds',()=>{
  const a=analyzeMasterUniverse([company,{...company,tradingCode:'ZTEST',category:'Z'}],{...market,freshnessStatus:'STALE'},0.4,now);
  assert.equal(a.rows.length,0);assert.equal(a.watchlist.length,0);assert.equal(a.eligibleCount,0);assert.equal(a.rejected.length,2);assert.equal(Object.values(a.rejectionCounts).reduce((s,n)=>s+n,0),2);
+});
+
+test('calendar validation excludes impossible dates and Friday/Saturday',()=>{
+ assert.equal(validSessionDate('2026-02-30'),false);
+ assert.equal(validSessionDate('2026-12-11'),false);
+ assert.equal(validSessionDate('2026-12-12'),false);
+ assert.equal(validSessionDate('2026-12-09'),true);
+ assert.deepEqual(completedBars({...company,ohlcvHistory:[{...candle,date:'2026-12-12'}]},{...market,marketDate:'2026-12-12'},Date.parse('2026-12-12T12:00:00Z')),[]);
 });
