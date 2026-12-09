@@ -219,6 +219,7 @@ export async function authenticateUser(
   try {
     const res = await fetch(`/api/subscription/status?email=${encodeURIComponent(cleanEmail)}`);
     const data = await res.json();
+    if(!res.ok||!data.success)return {success:false,error:'Approval verification unavailable. Please retry when the server is reachable.'};
 
     if (data.status === 'UNAPPROVED') {
       found.isApproved = false;
@@ -242,7 +243,7 @@ export async function authenticateUser(
       };
     }
 
-    if (data.status === 'PENDING' || (!data.isApproved && !found.isApproved)) {
+    if (data.status !== 'ACTIVE' || data.isApproved !== true || data.isSubscribed !== true) {
       found.isApproved = false;
       found.approvalStatus = 'PENDING';
       saveRegisteredAccounts(accounts);
@@ -259,14 +260,7 @@ export async function authenticateUser(
     if (data.tier) found.membershipTier = data.tier;
     saveRegisteredAccounts(accounts);
   } catch (err) {
-    // If offline and not previously approved, block login
-    if (!found.isApproved) {
-      return {
-        success: false,
-        status: 'PENDING',
-        error: 'Your account is pending administrator approval by admin@arinaplatform.com. You will be able to log in once approved.',
-      };
-    }
+    return {success:false,error:'Approval verification unavailable. Please retry when the server is reachable.'};
   }
 
   const userProfile: UserProfile = applyUserAccessRules({
@@ -309,7 +303,7 @@ export async function registerNewUser(
 
   // 1. Submit sign-up request to server
   try {
-    await fetch('/api/auth/register-request', {
+    const res=await fetch('/api/auth/register-request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -318,8 +312,10 @@ export async function registerNewUser(
         notes: 'User registration submitted via platform Sign Up form awaiting admin authorization',
       }),
     });
+    const result=await res.json().catch(()=>null);
+    if(!res.ok||!result?.success)return {success:false,error:'Registration was not accepted by the server. Contact the administrator or retry.'};
   } catch (err) {
-    console.warn('[Register] Error dispatching server register-request:', err);
+    return {success:false,error:'Registration could not reach the server. Please retry.'};
   }
 
   // 2. Save pending account locally
