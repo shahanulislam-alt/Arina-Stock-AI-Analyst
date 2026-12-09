@@ -61,6 +61,7 @@ import { buildDeterministicChatGptThesis } from '../utils/chatGptEngine.js';
 import { historicalPriceDb } from './historicalPriceDb.js';
 import { runOlhcChronologicalBacktest } from '../utils/olhcBacktestEngine.js';
 import { subscriptionStore } from './subscriptionStore.js';
+import { publicRequestSummary, stripSubscriptionSecrets } from './subscriptionResponse.js';
 import { subscriptionEmailService, TEMPLATE_PLACEHOLDERS } from './subscriptionEmailService.js';
 import {
   runFullQuantumUniverseScan,
@@ -2217,11 +2218,11 @@ app.get('/api/subscription/requests', (_req: Request, res: Response) => {
 
   res.json({
     success: true,
-    requests,
+    requests: requests.map(stripSubscriptionSecrets),
     pendingCount,
     totalCount: requests.length,
     approvedCount: requests.filter((r) => r.status === 'APPROVED').length,
-    approvedUsers,
+    approvedUsers: approvedUsers.map(stripSubscriptionSecrets),
   });
 });
 
@@ -2233,7 +2234,7 @@ app.get('/api/subscription/requests', (_req: Request, res: Response) => {
  * 3. The admin can approve or decline
  */
 app.post('/api/auth/register-request', async (req: Request, res: Response) => {
-  const { name, email, password, notes = '' } = req.body;
+  const { name, email, notes = '' } = req.body;
 
   if (!email) {
     return res.status(400).json({ success: false, message: 'Email address is required to register.' });
@@ -2243,7 +2244,8 @@ app.post('/api/auth/register-request', async (req: Request, res: Response) => {
   const newReq = subscriptionStore.createSignUpRequest({
     email,
     userName: name || email.split('@')[0],
-    passwordHash: password || 'Registered@2026',
+    // Existing login is browser-local; never persist the submitted plaintext password on the server.
+    passwordHash: '',
     notes,
   });
 
@@ -2271,9 +2273,9 @@ app.post('/api/auth/register-request', async (req: Request, res: Response) => {
 
   res.json({
     success: true,
-    request: newReq,
+    request: publicRequestSummary(newReq),
     message: `Sign-up request received! An authorization email has been dispatched to admin@arinaplatform.com. The administrator will review and approve your account.`,
-    emailResult,
+    emailResult: emailResult ? { delivered: Boolean(emailResult.delivered) } : undefined,
   });
 });
 
@@ -2342,9 +2344,9 @@ app.post('/api/subscription/request', async (req: Request, res: Response) => {
 
   res.json({
     success: true,
-    request: newReq,
+    request: publicRequestSummary(newReq),
     message: `Subscription request submitted successfully! An authorization approval email has been sent to admin@arinaplatform.com. Access will be activated upon admin approval.`,
-    emailResult,
+    emailResult: emailResult ? { delivered: Boolean(emailResult.delivered) } : undefined,
   });
 });
 
@@ -2615,7 +2617,7 @@ app.post('/api/subscription/manual-approve', async (req: Request, res: Response)
 
   res.json({
     success: true,
-    request: newReq,
+    request: publicRequestSummary(newReq),
     message: `Direct subscription authorization granted for ${email}! Access active.`,
   });
 });
@@ -2668,7 +2670,7 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
       approvedAt: approvedUser.approvedAt,
       approvedBy: approvedUser.approvedBy,
       expiresAt: approvedUser.expiresAt,
-      latestRequest,
+      latestRequest: latestRequest ? publicRequestSummary(latestRequest) : undefined,
     });
   }
 
@@ -2679,7 +2681,7 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
     isApproved: false,
     tier: 'FREE',
     status: latestRequest ? latestRequest.status : 'INACTIVE',
-    latestRequest,
+    latestRequest: latestRequest ? publicRequestSummary(latestRequest) : undefined,
   });
 });
 
