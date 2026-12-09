@@ -51,40 +51,13 @@ export function isOwnerEmail(email?: string | null): boolean {
   return clean === OWNER_EMAIL.toLowerCase() || clean === ADMIN_EMAIL.toLowerCase();
 }
 
+// Private research release: never retain legacy subscriber passwords on this device.
 export function getRegisteredAccounts(): StoredAccount[] {
-  try {
-    const raw = localStorage.getItem(USERS_DB_KEY);
-    if (!raw) {
-      localStorage.setItem(USERS_DB_KEY, JSON.stringify(DEFAULT_ACCOUNTS));
-      return DEFAULT_ACCOUNTS;
-    }
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      // Purge any unwanted demo accounts from older sessions
-      const sanitized = parsed.filter(
-        (a) => a && a.email && a.email.toLowerCase() !== 'trader@dse-smartanalyst.ai'
-      ).map(a=>isOwnerEmail(a.email)?{...a,passwordHash:''}:a);
-      localStorage.setItem(USERS_DB_KEY,JSON.stringify(sanitized));
-      // Ensure default admin accounts exist
-      for (const def of DEFAULT_ACCOUNTS) {
-        if (!sanitized.some((a) => a.email.toLowerCase() === def.email.toLowerCase())) {
-          sanitized.push(def);
-        }
-      }
-      return sanitized;
-    }
-    return DEFAULT_ACCOUNTS;
-  } catch (err) {
-    return DEFAULT_ACCOUNTS;
-  }
+  try {localStorage.removeItem(USERS_DB_KEY);} catch {}
+  return DEFAULT_ACCOUNTS.map(a=>({...a,passwordHash:''}));
 }
-
-export function saveRegisteredAccounts(accounts: StoredAccount[]) {
-  try {
-    localStorage.setItem(USERS_DB_KEY, JSON.stringify(accounts));
-  } catch (err) {
-    console.warn('Failed to save accounts in localStorage:', err);
-  }
+export function saveRegisteredAccounts(_accounts:StoredAccount[]) {
+  try {localStorage.removeItem(USERS_DB_KEY);} catch {}
 }
 
 export function applyUserAccessRules(user: UserProfile): UserProfile {
@@ -132,10 +105,11 @@ export function getAdminProfile(): UserProfile {
 
 export function getCurrentUser(): UserProfile | null {
   try {
+    getRegisteredAccounts();
     const raw = localStorage.getItem(AUTH_USER_KEY);
     if (raw) {
       const user = JSON.parse(raw) as UserProfile;
-      if (user && user.email) {
+      if (user && isOwnerEmail(user.email)) {
         return applyUserAccessRules(user);
       }
     }
@@ -198,82 +172,7 @@ export async function authenticateUser(
     }catch{return {success:false,error:'Administrator sign-in requires a connection to the server.'};}
   }
 
-  const accounts = getRegisteredAccounts();
-  const found = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
-
-  if (!found) {
-    return {
-      success: false,
-      error: 'No account found with this email address. Please sign up first.',
-    };
-  }
-
-  if (found.passwordHash !== pass) {
-    return {
-      success: false,
-      error: 'Incorrect password. Please verify your credentials and try again.',
-    };
-  }
-
-  // Verify approval status with server
-  try {
-    const res = await fetch(`/api/subscription/status?email=${encodeURIComponent(cleanEmail)}`);
-    const data = await res.json();
-    if(!res.ok||!data.success)return {success:false,error:'Approval verification unavailable. Please retry when the server is reachable.'};
-
-    if (data.status === 'UNAPPROVED') {
-      found.isApproved = false;
-      found.approvalStatus = 'UNAPPROVED';
-      saveRegisteredAccounts(accounts);
-      return {
-        success: false,
-        status: 'UNAPPROVED',
-        error: 'Your account access has been unapproved by the administrator. Please contact admin@arinaplatform.com to restore access.',
-      };
-    }
-
-    if (data.status === 'DECLINED' || data.status === 'REJECTED') {
-      found.isApproved = false;
-      found.approvalStatus = 'DECLINED';
-      saveRegisteredAccounts(accounts);
-      return {
-        success: false,
-        status: 'DECLINED',
-        error: 'Your registration request was declined by the administrator. Contact admin@arinaplatform.com for assistance.',
-      };
-    }
-
-    if (data.status !== 'ACTIVE' || data.isApproved !== true || data.isSubscribed !== true) {
-      found.isApproved = false;
-      found.approvalStatus = 'PENDING';
-      saveRegisteredAccounts(accounts);
-      return {
-        success: false,
-        status: 'PENDING',
-        error: 'Your account is pending administrator approval by admin@arinaplatform.com. You will be able to log in once approved.',
-      };
-    }
-
-    // User is approved by admin!
-    found.isApproved = true;
-    found.approvalStatus = 'APPROVED';
-    if (data.tier) found.membershipTier = data.tier;
-    saveRegisteredAccounts(accounts);
-  } catch (err) {
-    return {success:false,error:'Approval verification unavailable. Please retry when the server is reachable.'};
-  }
-
-  const userProfile: UserProfile = applyUserAccessRules({
-    id: found.id,
-    name: found.name,
-    email: found.email,
-    createdAt: found.createdAt,
-    role: found.role,
-    membershipTier: found.membershipTier || 'PRO',
-  });
-
-  saveCurrentUser(userProfile, rememberMe);
-  return { success: true, user: userProfile };
+  return {success:false,error:'Subscriber login is paused until secure server-side accounts are available.'};
 }
 
 /**
@@ -283,87 +182,10 @@ export async function authenticateUser(
  * 3. User is stored with pending status (isApproved: false)
  * 4. User CANNOT log in until admin approves
  */
-export async function registerNewUser(
-  name: string,
-  email: string,
-  pass: string
-): Promise<{ success: boolean; user?: UserProfile; pendingApproval?: boolean; error?: string; message?: string }> {
-  const cleanName = name.trim();
-  const cleanEmail = email.trim().toLowerCase();
-
-  const accounts = getRegisteredAccounts();
-  const exists = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
-
-  if (exists) {
-    return {
-      success: false,
-      error: 'An account with this email address already exists. Please Sign In instead.',
-    };
-  }
-
-  // 1. Submit sign-up request to server
-  try {
-    const res=await fetch('/api/auth/register-request', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: cleanName,
-        email: cleanEmail,
-        notes: 'User registration submitted via platform Sign Up form awaiting admin authorization',
-      }),
-    });
-    const result=await res.json().catch(()=>null);
-    if(!res.ok||!result?.success)return {success:false,error:'Registration was not accepted by the server. Contact the administrator or retry.'};
-  } catch (err) {
-    return {success:false,error:'Registration could not reach the server. Please retry.'};
-  }
-
-  // 2. Save pending account locally
-  const newAccount: StoredAccount = {
-    id: `user-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-    name: cleanName,
-    email: cleanEmail,
-    passwordHash: pass,
-    createdAt: new Date().toISOString(),
-    role: 'Quant Trader',
-    isApproved: false,
-    approvalStatus: 'PENDING',
-  };
-
-  accounts.push(newAccount);
-  saveRegisteredAccounts(accounts);
-
-  // Note: DO NOT call saveCurrentUser! Account must wait for admin approval
-  return {
-    success: true,
-    pendingApproval: true,
-    message: 'Registration submitted successfully! Your account is pending administrator approval. An authorization request has been dispatched to admin@arinaplatform.com. You can log in once the admin approves your account.',
-  };
+export async function registerNewUser(_name:string,_email:string,_pass:string):Promise<{success:boolean;user?:UserProfile;pendingApproval?:boolean;error?:string;message?:string}>{
+ return {success:false,error:'Registration is temporarily unavailable during security maintenance. Do not submit a payment.'};
 }
-
-export function checkUserExists(email: string): boolean {
-  const cleanEmail = email.trim().toLowerCase();
-  const accounts = getRegisteredAccounts();
-  return accounts.some((a) => a.email.toLowerCase() === cleanEmail);
-}
-
-export function resetUserPassword(
-  email: string,
-  newPassword: string
-): { success: boolean; error?: string } {
-  const cleanEmail = email.trim().toLowerCase();
-  const accounts = getRegisteredAccounts();
-  if(isOwnerEmail(cleanEmail))return {success:false,error:'Change the private administrator login password in Cloudflare runtime secrets.'};
-  const idx = accounts.findIndex((a) => a.email.toLowerCase() === cleanEmail);
-
-  if (idx === -1) {
-    return {
-      success: false,
-      error: 'No registered account found with this email address.',
-    };
-  }
-
-  accounts[idx].passwordHash = newPassword;
-  saveRegisteredAccounts(accounts);
-  return { success: true };
+export function checkUserExists(email:string):boolean{return isOwnerEmail(email);}
+export function resetUserPassword(_email:string,_newPassword:string):{success:boolean;error?:string}{
+ return {success:false,error:'Password reset is unavailable. Administrators may rotate their private runtime password in Cloudflare.'};
 }
