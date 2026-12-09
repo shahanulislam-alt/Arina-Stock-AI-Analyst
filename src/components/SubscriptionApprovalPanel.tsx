@@ -1,4 +1,3 @@
-import { AdminApiUnlock } from './AdminApiUnlock.js';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CheckCircle2, XCircle, Clock, ShieldCheck, UserCheck, AlertTriangle,
@@ -444,7 +443,7 @@ export const SubscriptionApprovalPanel: React.FC<SubscriptionApprovalPanelProps>
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 py-6">
-      <AdminApiUnlock onChange={ok=>{if(ok){void reloadRequests();void loadTemplates();}else setRequests([]);}} />
+
       {/* Header Banner */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-6 sm:p-8 text-white border border-indigo-900/50 shadow-xl relative overflow-hidden">
         <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-radial from-indigo-500/10 to-transparent pointer-events-none" />
