@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {DseCompanyData,MarketOverviewData,OHLCV} from '../types/dse.js';
-import {completedBars,evaluateMasterSetup,scanMasterBullish,simulateMasterExit,backtestMasterUniverse} from './masterBullishScanner.js';
+import {completedBars,evaluateMasterSetup,scanMasterBullish,simulateMasterExit,backtestMasterUniverse,analyzeMasterUniverse} from './masterBullishScanner.js';
 const now=Date.parse('2026-12-09T10:00:00Z');
 const candle:OHLCV={date:'2026-12-09',open:100,high:102,low:99,close:101,volume:10000};
 const company={dataSource:'END_OF_DAY',category:'A',ohlcvHistory:[candle]} as DseCompanyData;
@@ -19,3 +19,8 @@ test('stop wins when target and stop are both reached on same bar',()=>{const a=
 test('gap down after entry fills at open, not stop price',()=>{const a=future();a[1].open=95;a[1].low=94;assert.equal(simulateMasterExit(trade,a,0.4)?.price,95);});
 test('target outcome deducts both fees and time exit uses tenth close',()=>{const a=future();a[2].high=112;const r=simulateMasterExit(trade,a,0.4);assert.equal(r?.kind,'TARGET');assert.ok(r!.netPct>10&&r!.netPct<11);const b=simulateMasterExit(trade,future(),0.4);assert.equal(b?.kind,'TIME');assert.equal(b?.price,102);});
 test('universe research does not invent results for insufficient or benchmark histories',()=>{assert.equal(backtestMasterUniverse([company],0.4,now).n,0);assert.equal(backtestMasterUniverse([{...company,dataSource:'SEED_BENCHMARK'}],0.4,now).symbols,0);});
+
+test('screening diagnostics account for every excluded input and never rank stale feeds',()=>{
+ const a=analyzeMasterUniverse([company,{...company,tradingCode:'ZTEST',category:'Z'}],{...market,freshnessStatus:'STALE'},0.4,now);
+ assert.equal(a.rows.length,0);assert.equal(a.watchlist.length,0);assert.equal(a.eligibleCount,0);assert.equal(a.rejected.length,2);assert.equal(Object.values(a.rejectionCounts).reduce((s,n)=>s+n,0),2);
+});
