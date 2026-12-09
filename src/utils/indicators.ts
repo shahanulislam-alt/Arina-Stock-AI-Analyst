@@ -1167,3 +1167,46 @@ export function calculateCandleMetrics(bar: OHLCV): {
   };
 }
 
+/**
+ * Calculates Chaikin Money Flow (CMF) over `period` sessions (default 20).
+ * Returns null when history is shorter than `period` or 20-session volume sum is zero.
+ */
+export function calculateCMF(history: OHLCV[], period = 20): (number | null)[] {
+  if (period < 1 || history.length === 0) {
+    return history.map(() => null);
+  }
+
+  const mfVolumes: number[] = [];
+  const volumes: number[] = [];
+  for (const bar of history) {
+    const valid =
+      [bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) &&
+      bar.high >= bar.low &&
+      bar.volume >= 0;
+    if (!valid) {
+      mfVolumes.push(NaN);
+      volumes.push(NaN);
+      continue;
+    }
+    const range = bar.high - bar.low;
+    const multiplier = range > 0 ? ((bar.close - bar.low) - (bar.high - bar.close)) / range : 0;
+    mfVolumes.push(multiplier * bar.volume);
+    volumes.push(bar.volume);
+  }
+
+  return history.map((_, i) => {
+    if (i < period - 1) return null;
+    let sumMfv = 0;
+    let sumVol = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      if (!Number.isFinite(mfVolumes[j]) || !Number.isFinite(volumes[j])) {
+        return null;
+      }
+      sumMfv += mfVolumes[j];
+      sumVol += volumes[j];
+    }
+    if (sumVol <= 0) return null;
+    return Number((sumMfv / sumVol).toFixed(6));
+  });
+}
+
