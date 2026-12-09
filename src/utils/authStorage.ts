@@ -27,7 +27,7 @@ export const DEFAULT_ACCOUNTS: StoredAccount[] = [
     id: 'user-shahanul-01',
     name: 'Shahanul Islam',
     email: 'shahanul.islam@gmail.com',
-    passwordHash: 'Dse@2026!',
+    passwordHash: '',
     createdAt: '2026-10-01T00:00:00.000Z',
     role: 'SUPER_ADMIN',
     isApproved: true,
@@ -37,7 +37,7 @@ export const DEFAULT_ACCOUNTS: StoredAccount[] = [
     id: 'user-admin-02',
     name: 'Platform Administrator',
     email: 'admin@arinaplatform.com',
-    passwordHash: 'Admin@2026!',
+    passwordHash: '',
     createdAt: '2026-10-01T00:00:00.000Z',
     role: 'SUPER_ADMIN',
     isApproved: true,
@@ -63,7 +63,8 @@ export function getRegisteredAccounts(): StoredAccount[] {
       // Purge any unwanted demo accounts from older sessions
       const sanitized = parsed.filter(
         (a) => a && a.email && a.email.toLowerCase() !== 'trader@dse-smartanalyst.ai'
-      );
+      ).map(a=>isOwnerEmail(a.email)?{...a,passwordHash:''}:a);
+      localStorage.setItem(USERS_DB_KEY,JSON.stringify(sanitized));
       // Ensure default admin accounts exist
       for (const def of DEFAULT_ACCOUNTS) {
         if (!sanitized.some((a) => a.email.toLowerCase() === def.email.toLowerCase())) {
@@ -183,6 +184,15 @@ export async function authenticateUser(
   rememberMe: boolean = true
 ): Promise<{ success: boolean; user?: UserProfile; error?: string; status?: string }> {
   const cleanEmail = email.trim().toLowerCase();
+  if(isOwnerEmail(cleanEmail)){
+    try{
+      const res=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:cleanEmail,password:pass}),cache:'no-store',credentials:'same-origin'});
+      if(!res.ok||!(await res.json()).success)return {success:false,error:'Administrator sign-in failed. Check your configured administrator password.'};
+      getRegisteredAccounts(); // purge legacy browser-stored admin passwords
+      const user=cleanEmail===OWNER_EMAIL?getOwnerProfile():getAdminProfile();
+      saveCurrentUser(user,rememberMe);return {success:true,user};
+    }catch{return {success:false,error:'Administrator sign-in requires a connection to the server.'};}
+  }
 
   const accounts = getRegisteredAccounts();
   const found = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
@@ -343,6 +353,7 @@ export function resetUserPassword(
 ): { success: boolean; error?: string } {
   const cleanEmail = email.trim().toLowerCase();
   const accounts = getRegisteredAccounts();
+  if(isOwnerEmail(cleanEmail))return {success:false,error:'Change the private administrator login password in Cloudflare runtime secrets.'};
   const idx = accounts.findIndex((a) => a.email.toLowerCase() === cleanEmail);
 
   if (idx === -1) {
