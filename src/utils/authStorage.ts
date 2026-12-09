@@ -301,7 +301,6 @@ export async function registerNewUser(
       body: JSON.stringify({
         name: cleanName,
         email: cleanEmail,
-        password: pass,
         notes: 'User registration submitted via platform Sign Up form awaiting admin authorization',
       }),
     });
