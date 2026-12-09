@@ -23,52 +23,76 @@ export function completedBars(c:DseCompanyData, market:MarketOverviewData, now=D
   if(market.freshnessStatus==='END_OF_DAY' && last.date!==market.marketDate) return [];
   return sorted;
 }
-export function evaluateMasterSetup(bars:OHLCV[], feePct=0.4) {
-  if(bars.length<60 || !finite(feePct)||feePct<0||feePct>=5) return null;
+export function evaluateMasterSetup(bars:OHLCV[], feePct=0.4, onReject?:(reason:string)=>void) {
+  const reject=(reason:string)=>{onReject?.(reason);return null;};
+  if(bars.length<60 || !finite(feePct)||feePct<0||feePct>=5) return reject('History or fee input insufficient');
   const closes=bars.map(b=>b.close), i=bars.length-1, b=bars[i], prev=bars[i-1];
   const m=computeMacd(closes), rsiSeries=calculateRSI(closes), rsi=rsiSeries[i], e9=ema(closes,9)[i],e21=ema(closes,21)[i],e50=ema(closes,50)[i],atr=calculateATR(bars)[i];
   const [m0,m1,m2,h0,h1]=[m.macd[i],m.macd[i-1],m.macd[i-2],m.hist[i],m.hist[i-1]];
-  if(![m0,m1,m2,h0,h1,rsi,e9,e21,e50,atr].every(finite)) return null;
-  if(!(m0!>m1!&&m1!>m2!&&h0!>0&&h0!>h1!&&rsi!>=50&&rsi!<=68&&b.close>e9!&&e9!>e21!&&b.close>e50!&&atr!>0)) return null;
+  if(![m0,m1,m2,h0,h1,rsi,e9,e21,e50,atr].every(finite)) return reject('Indicator warm-up incomplete');
+  if(!(m0!>m1!&&m1!>m2!&&h0!>0&&h0!>h1!&&rsi!>=50&&rsi!<=68&&b.close>e9!&&e9!>e21!&&b.close>e50!&&atr!>0)) return reject('MACD / RSI / EMA momentum not confirmed');
   const prior=bars.slice(-21,-1), rvol=b.volume/avg(prior.map(x=>x.volume)), high10=Math.max(...prior.slice(-10).map(x=>x.volume));
-  if(rvol<2||b.volume<=high10||b.close<=b.open||b.close<=prev.close||b.close< b.low+0.7*(b.high-b.low)||b.close/prev.close>1.075) return null;
+  if(rvol<2||b.volume<=high10||b.close<=b.open||b.close<=prev.close||b.close< b.low+0.7*(b.high-b.low)||b.close/prev.close>1.075) return reject('Volume breakout or bullish candle not confirmed');
   const priorHigh=Math.max(...prior.map(x=>x.high));
-  if(b.close<priorHigh||b.close>priorHigh*1.035) return null;
+  if(b.close<priorHigh||b.close>priorHigh*1.035) return reject('20-session breakout absent or extended');
   const entry=up(b.high+0.1), stop=down(Math.min(b.low,priorHigh)-0.1);
   const risk=(entry-stop)/entry;
-  if(stop<=0||risk<0.01||risk>0.03||entry>b.close*1.025) return null;
+  if(stop<=0||risk<0.01||risk>0.03||entry>b.close*1.025) return reject('Entry / stop risk outside limits');
   const fee=feePct/100;
   const t10=up(entry*(1+fee)*1.10/(1-fee)),t15=up(entry*(1+fee)*1.15/(1-fee));
   const resistance=bars.slice(0,-21).map(x=>x.high).filter(h=>h>entry).sort((a,b)=>a-b)[0];
-  if(resistance!==undefined&&resistance<t10) return null;
+  if(resistance!==undefined&&resistance<t10) return reject('Prior resistance below 10% target');
   const reach15=(resistance===undefined||resistance>=t15)&&atr!*Math.sqrt(10)*2>=t15-entry;
-  if(atr!*Math.sqrt(10)*2<t10-entry) return null;
+  if(atr!*Math.sqrt(10)*2<t10-entry) return reject('Volatility insufficient for modeled target');
   const rr=(t10*(1-fee)-entry*(1+fee))/(entry*(1+fee)-stop*(1-fee));
-  if(rr<3) return null;
+  if(rr<3) return reject('Net reward/risk below 3');
   const flow=bars.slice(-20); const cmf=flow.reduce((s,x)=>s+(x.high===x.low?0:((2*x.close-x.high-x.low)/(x.high-x.low))*x.volume),0)/flow.reduce((s,x)=>s+x.volume,0);
   const obv=bars.slice(-6).reduce((s,x,j,a)=>j?s+Math.sign(x.close-a[j-1].close)*x.volume:s,0);
-  if(cmf<=0||obv<=0) return null;
+  if(cmf<=0||obv<=0) return reject('Money flow not positive');
   return {entry,stop,t10,t15:reach15?t15:null,rr,rvol,rsi:rsi!,cmf,obv,atrPct:atr!/b.close*100,closePosition:(b.close-b.low)/(b.high-b.low||1),rsiRising:rsiSeries[i-1]!==null&&rsi!>rsiSeries[i-1]!,asOf:b.date,price:b.close};
 }
-export function scanMasterBullish(companies:DseCompanyData[], market:MarketOverviewData, feePct=0.4, now=Date.now()) {
-  const eligible=companies.filter(c=>['A','B'].includes(c.category)&&c.fundamentals?.listingStatus!=='Suspended'&&c.fundamentals?.listingStatus!=='Delisted').map(c=>({...c,ohlcvHistory:completedBars(c,market,now)})).filter(c=>c.ohlcvHistory.length>=60);
+export function analyzeMasterUniverse(companies:DseCompanyData[], market:MarketOverviewData, feePct=0.4, now=Date.now()) {
+  const rejectionCounts:Record<string,number>={};
+  const rejected:{code:string;reason:string}[]=[];
+  const reject=(code:string,reason:string)=>{rejectionCounts[reason]=(rejectionCounts[reason]||0)+1;rejected.push({code,reason});};
+  const eligible:DseCompanyData[]=[];
+  const seen=new Set<string>();
+  for(const c of companies){
+    if(seen.has(c.tradingCode)){reject(c.tradingCode,'Duplicate symbol');continue;}
+    seen.add(c.tradingCode);
+    if(!['A','B'].includes(c.category)||['Suspended','Delisted'].includes(c.fundamentals?.listingStatus||'')){reject(c.tradingCode,'Category or listing status excluded');continue;}
+    const bars=completedBars(c,market,now);
+    if(bars.length<60){reject(c.tradingCode,bars.length?'Fewer than 60 valid completed candles':'Unverified, stale or missing session/history');continue;}
+    eligible.push({...c,ohlcvHistory:bars});
+  }
   // Reuse the sustained momentum engine on each verified stock; its top-10 cap cannot exclude candidates here.
-  return eligible.flatMap(c=>{
-    const setup=evaluateMasterSetup(c.ohlcvHistory,feePct);
+  const rows=eligible.flatMap(c=>{
+    const setup=evaluateMasterSetup(c.ohlcvHistory,feePct,reason=>reject(c.tradingCode,reason));
     if(!setup) return [];
     // Require meaningful daily traded value, not just a large relative-volume ratio.
-    if(avg(c.ohlcvHistory.slice(-20).map(b=>b.close*b.volume))<1000000) return [];
+    if(avg(c.ohlcvHistory.slice(-20).map(b=>b.close*b.volume))<1000000){reject(c.tradingCode,'20-session turnover below BDT 1 million');return [];}
     const sbm=scanSbm10Companies([c])[0];
-    if(!sbm||sbm.signal!=='GREEN'||sbm.adx<20||sbm.plusDi<=sbm.minusDi||sbm.bullishDays<2||c.bullTrap?.isBullTrapRisk||c.bullTrapAssessment?.isBullTrapRisk) return [];
+    if(!sbm||sbm.signal!=='GREEN'||sbm.adx<20||sbm.plusDi<=sbm.minusDi||sbm.bullishDays<2||c.bullTrap?.isBullTrapRisk||c.bullTrapAssessment?.isBullTrapRisk){reject(c.tradingCode,'Sustained momentum / ADX / bull-trap gate failed');return [];}
     const sector=market.sectorPerformance?.find(s=>s.sector===c.sector);
     const marketPoints=(market.indicesAvailable===true&&market.dsexChangePct>0?3:0)+(sector&&sector.avgChangePct>0?2:0);
     // Fundamental values are not scored: their provenance is not yet independently verified.
     const breakdown={momentum:17+(setup.rsiRising?3:0),volume:17+(setup.rvol>=2.5?3:0),priceAction:12+(setup.closePosition>=0.85?3:0),moneyFlow:12+(setup.cmf>=0.1?3:0),trend:8+(sbm.adx>=25?2:0),structure:8+(setup.t15!==null?2:0),market:marketPoints,fundamentals:0};
     const score=Object.values(breakdown).reduce((sum,n)=>sum+n,0);
-    if(score<MASTER_MIN_SCORE) return [];
+    if(score<MASTER_MIN_SCORE){reject(c.tradingCode,'Master score below 85');return [];}
     const backtest = backtestMasterHistory(c.ohlcvHistory,feePct);
     return [{...setup,code:c.tradingCode,sector:c.sector,score,adx:sbm.adx,breakdown,backtest,reasons:sbm.reasons}];
   }).sort((a,b)=>b.score-a.score||b.rr-a.rr||b.rvol-a.rvol);
+  const qualified=new Set(rows.map(r=>r.code));
+  const watchEligible=eligible.filter(c=>avg(c.ohlcvHistory.slice(-20).map(b=>b.close*b.volume))>=1000000&&!c.bullTrap?.isBullTrapRisk&&!c.bullTrapAssessment?.isBullTrapRisk);
+  const reasonByCode=new Map(rejected.map(r=>[r.code,r.reason]));
+  // Separate SBM momentum score: not the master score and not a buy signal.
+  const watchlist=scanSbm10Companies(watchEligible,watchEligible.length)
+    .filter(r=>!qualified.has(r.tradingCode)&&r.score>=65&&(r.signal==='GREEN'||r.signal==='YELLOW'))
+    .map(r=>({code:r.tradingCode,score:r.score,price:r.price,rsi:r.rsi,rvol:r.rvol,adx:r.adx,level:r.score>=75?'Potential Bullish':'Developing Momentum',reason:reasonByCode.get(r.tradingCode)||'Strict setup not confirmed'}));
+  return {rows,watchlist,eligibleCount:eligible.length,rejectionCounts,rejected};
+}
+export function scanMasterBullish(companies:DseCompanyData[],market:MarketOverviewData,feePct=0.4,now=Date.now()){
+  return analyzeMasterUniverse(companies,market,feePct,now).rows;
 }
 
 /** Hypothetical one-session entry order, ten-session exit horizon. No fill on gaps above entry.
