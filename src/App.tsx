@@ -1,3 +1,4 @@
+import { adminFetch, lockAdminApi, adminSessionActive } from './utils/adminApi.js';
 import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
@@ -22,6 +23,8 @@ import { MarketOverviewView } from './components/MarketOverviewView.js';
 import { CompanyScannerView } from './components/CompanyScannerView.js';
 import { BullishStockScannerView } from './components/BullishStockScannerView.js';
 import { RsiMacdBullishScannerView } from './components/RsiMacdBullishScannerView.js';
+import { Ds30NettingView } from './components/Ds30NettingView.js';
+import { MasterBullishScannerView } from './components/MasterBullishScannerView.js';
 import { Sbm10View } from './components/Sbm10View.js';
 import { MacdSignalsView } from './components/MacdSignalsView.js';
 import { MacdAlertToasts, useMacdAlerts } from './components/MacdAlerts.js';
@@ -72,10 +75,12 @@ type TabType =
   | 'approvals'
   | 'payment'
   | 'orderbook'
+  | 'ds30-netting'
   | 'vsa-tracker'
   | 'scanner'
   | 'bullish-scanner'
   | 'rsi-macd-scanner'
+  | 'master-bullish'
   | 'sbm-10'
   | 'macd-signals'
   | 'potential-bullish-candidate'
@@ -101,7 +106,6 @@ export default function App() {
   // Primary App State
   const [companies, setCompanies] = useState<DseCompanyData[]>(() => buildSeedDatabase());
   // MACD buy/sell alerts run here so they arrive whichever tab is open.
-  const macdAlerts = useMacdAlerts(companies);
   const [overview, setOverview] = useState<MarketOverviewData>(() => buildMarketOverview(buildSeedDatabase()));
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [selectedStockCode, setSelectedStockCode] = useState<string>('SQURPHARMA');
@@ -109,10 +113,21 @@ export default function App() {
   // User Authentication State
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => getCurrentUser());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  useEffect(()=>{
+    if(!currentUser||!isOwnerEmail(currentUser.email))return;
+    let active=true;
+    const verify=async()=>{if(!await adminSessionActive(currentUser.email)&&active){clearCurrentUser();setCurrentUser(null);setIsAuthModalOpen(true);}};
+    void verify();
+    const timer=setInterval(verify,60000);
+    return ()=>{active=false;clearInterval(timer);};
+  },[currentUser?.email]);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
 
   // Loading & Sync states
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [isInitialFeedLoading, setIsInitialFeedLoading] = useState(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const macdAlerts = useMacdAlerts(companies, {isLoading:isInitialFeedLoading || isSyncing, feedError:feedError ?? overview.feedError ?? null, marketDate:overview.marketDate ?? null});
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
 
@@ -145,6 +160,7 @@ export default function App() {
         if (data && data.success && data.companies && data.overview) {
           setCompanies(data.companies);
           setOverview(data.overview);
+          setFeedError(data.overview.feedError ?? null);
           setMarketStatusIndicator(indicatorFromOverview(data.overview));
           if (data.companies[0]) {
             setSelectedStockCode(data.companies[0].tradingCode);
@@ -160,7 +176,7 @@ export default function App() {
             const official = await res.json();
             if (official?.success && official.companies?.length >= 100) {
               setCompanies(official.companies);
-              if (official.overview) setOverview(official.overview);
+              if (official.overview) { setOverview(official.overview); setFeedError(official.overview.feedError ?? null); }
               if (official.companies[0]) setSelectedStockCode(official.companies[0].tradingCode);
               console.info(`[DSE] Official sync loaded ${official.companies.length} instruments`);
             }
@@ -171,11 +187,12 @@ export default function App() {
       })
       .catch((err) => {
         console.warn('Backend /api/dse/data fallback to local seed data:', err);
+        setFeedError('Verified DSE feed could not be loaded.');
         setNotification({
           message: 'The server API is not reachable at this address (site is served as static files only). Deploy it as a Cloudflare Worker: see DEPLOY_STEP_BY_STEP.md.',
           type: 'error',
         });
-      });
+      }).finally(() => setIsInitialFeedLoading(false));
 
     // Establish persistent Server-Sent Events stream with 1000ms initial stagger to prevent preview contention
     let eventSource: EventSource | null = null;
@@ -304,10 +321,12 @@ export default function App() {
         throw new Error(data?.message || data?.error || `Sync HTTP ${res.status}`);
       }
       if (data.companies && data.companies.length) setCompanies(data.companies);
+      setFeedError(data.overview?.feedError ?? null);
       const n = data.totalMarketQuotes ?? data.totalTrackedUpdated ?? data.companies?.length;
       showNotification(data.message || `Connected. ${n ?? ''} instruments.`);
     } catch (err: any) {
       const msg = err?.name === 'AbortError' ? 'The server took too long to answer (120 s).' : err?.message || 'API unavailable';
+      setFeedError(msg);
       showNotification(`Sync failed: ${msg}`, 'info');
     } finally {
       window.clearTimeout(timer);
@@ -317,7 +336,7 @@ export default function App() {
 
   const handleRunScheduledCycle = async () => {
     try {
-      const res = await fetch('/api/schedule/run', { method: 'POST' });
+      const res = await adminFetch('/api/schedule/run', { method: 'POST' });
       const data = await res.json();
       if (data.overview) setOverview(data.overview);
       if (data.companies) setCompanies(data.companies);
@@ -338,6 +357,7 @@ export default function App() {
   };
 
   const handleLogOut = () => {
+    lockAdminApi();
     clearCurrentUser();
     setCurrentUser(null);
     showNotification('You have logged out of the terminal session.', 'info');
@@ -366,26 +386,22 @@ export default function App() {
 
   const isOwner = isOwnerEmail(currentUser?.email);
 
-  // Check if current user has an active paid subscription or is the owner (Owner does not require payment)
-  const isSubscribed = isOwner || Boolean(
-    currentUser &&
-    currentUser.id &&
-    (currentUser.membershipTier === 'PRO' ||
-     currentUser.membershipTier === 'INSTITUTIONAL' ||
-     currentUser.membership?.status === 'ACTIVE' ||
-     currentUser.membership?.tier === 'PRO' ||
-     currentUser.membership?.tier === 'INSTITUTIONAL')
-  );
+  // Browser membership fields alone must not unlock the subscriber interface.
+  // This is a UI guard only; paid APIs remain admin-only until subscriber sessions exist.
+  const [verifiedEntitlement,setVerifiedEntitlement]=useState<{email:string;expiresAt:string}|null>(null);
+  const isSubscribed=isOwner||Boolean(currentUser&&verifiedEntitlement?.email===currentUser.email&&Date.parse(verifiedEntitlement.expiresAt)>Date.now());
 
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
 
   // Poll server for pending subscription requests if owner, or check approval status if logged in user
   useEffect(() => {
+    let cancelled=false;
+    setVerifiedEntitlement(null);
     const checkSubscriptions = async () => {
       // 1. If owner, check pending requests count for badge
       if (isOwner) {
         try {
-          const res = await fetch('/api/subscription/requests');
+          const res = await adminFetch('/api/subscription/requests');
           const data = await res.json();
           if (data.success && typeof data.pendingCount === 'number') {
             setPendingApprovalsCount(data.pendingCount);
@@ -398,9 +414,11 @@ export default function App() {
       // 2. If logged in subscriber, check if owner approved access
       if (currentUser && currentUser.email && !isOwner) {
         try {
-          const res = await fetch(`/api/subscription/status?email=${encodeURIComponent(currentUser.email)}`);
+          const res = await fetch(`/api/subscription/status?email=${encodeURIComponent(currentUser.email)}`,{cache:'no-store',credentials:'same-origin'});
           const data = await res.json();
-          if (data.success && data.isSubscribed && data.status === 'ACTIVE') {
+          if(cancelled)return;
+          if (res.ok && data.success && data.isApproved===true && data.isSubscribed===true && data.status === 'ACTIVE' && Date.parse(data.expiresAt)>Date.now()) {
+            setVerifiedEntitlement({email:currentUser.email,expiresAt:data.expiresAt});
             if (currentUser.membershipTier !== data.tier || currentUser.membership?.status !== 'ACTIVE') {
               const updatedUser: UserProfile = {
                 ...currentUser,
@@ -414,18 +432,18 @@ export default function App() {
               };
               saveCurrentUser(updatedUser, true);
               setCurrentUser(updatedUser);
-              showNotification(`🎉 Congratulations! Your subscription has been authorized & approved by Shahanul Islam. All terminal features are now unlocked!`, 'success');
+              showNotification('Subscription approval confirmed. Research interface unlocked; paid AI remains administrator-only during testing.', 'success');
             }
-          }
+          } else setVerifiedEntitlement(null);
         } catch (e) {
-          // ignore
+          if(!cancelled)setVerifiedEntitlement(null);
         }
       }
     };
 
     checkSubscriptions();
     const interval = setInterval(checkSubscriptions, 8000);
-    return () => clearInterval(interval);
+    return () => {cancelled=true;clearInterval(interval);};
   }, [currentUser?.email, isOwner]);
 
 
@@ -453,10 +471,12 @@ export default function App() {
       featureTitle: 'Owner Subscription Approval Desk'
     }] : []),
     { id: 'orderbook', label: t('tabOrderbook', 'Top 20 Volume (Buy/Sell Qty)'), icon: <Layers className="w-4 h-4" />, badge: 'TOP 20', isPremium: true, featureTitle: 'Top 20 Volume Order Book Depth' },
+    { id: 'ds30-netting', label: language === 'bn' ? 'ডিএস৩০ স্টক নেটিং বিশ্লেষণ' : 'DS30 Stock Netting Analysis', icon: <BarChart2 className="w-4 h-4 text-cyan-400" />, badge: '30 STOCKS', isPremium: true, featureTitle: 'DS30 Completed-Session Volume Pressure Research' },
     { id: 'vsa-tracker', label: t('tabVsaTracker', 'VSA & Syndicate Tracker'), icon: <ShieldAlert className="w-4 h-4 text-cyan-400" />, badge: 'SMART MONEY', isPremium: true, featureTitle: 'VSA & Syndicate Volume Manipulation Tracker' },
     { id: 'scanner', label: t('tabScanner', 'All-Company Scanner'), icon: <Search className="w-4 h-4" />, badge: `${companies.length}`, isPremium: true, featureTitle: 'All-Company Market Scanner' },
     { id: 'bullish-scanner', label: t('tabBullishScanner', 'Bullish Stock Scanner'), icon: <TrendingUp className="w-4 h-4" />, badge: '100-PT', isPremium: true, featureTitle: '100-Point Bullish Algorithm Scanner' },
     { id: 'rsi-macd-scanner', label: 'RSI 50–60 + MACD Scanner', icon: <TrendingUp className="w-4 h-4 text-cyan-400" />, badge: 'RSI 50-60', isPremium: true, featureTitle: 'RSI 50–60 + MACD Bullish Crossover & RVOL Scanner' },
+      { id: 'master-bullish', label: 'AI Master Bullish Scanner', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: '10–15%', isPremium: true, featureTitle: 'Master Bullish Scanner — 10 Sessions' },
       { id: 'sbm-10', label: 'Sustained Bullish Momentum (SBM-10)', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: 'SBM-10', isPremium: true, featureTitle: 'Sustained Bullish Momentum (SBM-10) 7–10 Day Scanner' },
     { id: 'macd-signals', label: 'MACD Indication', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: `${macdAlerts.buyCount}▲ ${macdAlerts.sellCount}▼`, isPremium: true, featureTitle: 'MACD Indication: green BUY when MACD turns up, red SELL when it turns down' },
     { id: 'potential-bullish-candidate', label: 'Potential Bullish Stock Candidate', icon: <Award className="w-4 h-4 text-amber-400" />, badge: 'SETUP TAB', isPremium: true, featureTitle: 'Potential Bullish Stock Candidate Screener (RSI 50-60 & MACD Setups)' },
@@ -630,6 +650,7 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'ds30-netting' && (<Ds30NettingView companies={companies} overview={overview} onSelectStock={handleSelectStock} />)}
             {activeTab === 'vsa-tracker' && (
               <VsaSyndicateTrackerView
                 companies={companies}
@@ -663,13 +684,14 @@ export default function App() {
                 onOpenPayment={() => setIsPaymentModalOpen(true)}
               />
             )}
+          {activeTab === 'master-bullish' && (<MasterBullishScannerView companies={companies} overview={overview} onSelectStock={handleSelectStock} />)}
           {activeTab === 'sbm-10' && (
             <Sbm10View companies={companies} onSelectStock={handleSelectStock} />
           )}
 
             {activeTab === 'macd-signals' && (
               <MacdSignalsView
-                alerts={macdAlerts}
+                alerts={{...macdAlerts,onSyncLive:handleSyncLive}}
                 onSelectStock={handleSelectStock}
               />
             )}

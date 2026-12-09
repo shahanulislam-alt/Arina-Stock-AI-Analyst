@@ -1,3 +1,4 @@
+import { adminFetch } from '../utils/adminApi.js';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -64,7 +65,7 @@ export const TradingScheduleModal: React.FC<TradingScheduleModalProps> = ({
     setIsSaving(true);
     setSaveMessage(null);
     try {
-      const res = await fetch('/api/dse/schedule-config', {
+      const res = await adminFetch('/api/dse/schedule-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config),

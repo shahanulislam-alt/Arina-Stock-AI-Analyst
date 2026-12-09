@@ -44,7 +44,7 @@ export const SubscriptionApprovalPanel: React.FC<SubscriptionApprovalPanelProps>
   // Navigation tabs: Queue desk vs Email Template Customizer
   const [activeDeskTab, setActiveDeskTab] = useState<'QUEUE' | 'TEMPLATES'>('QUEUE');
 
-  const [requests, setRequests] = useState<SubscriptionPaymentRequest[]>(() => getSubscriptionRequests());
+  const [requests, setRequests] = useState<SubscriptionPaymentRequest[]>([]);
   const [filterStatus, setFilterStatus] = useState<'ALL' | SubscriptionRequestStatus>('ALL');
   const [filterType, setFilterType] = useState<'ALL' | 'SIGNUP' | 'SUBSCRIPTION'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -330,7 +330,8 @@ export const SubscriptionApprovalPanel: React.FC<SubscriptionApprovalPanelProps>
 
   const handleConfirmDecline = async () => {
     if (!rejectingId) return;
-    await rejectSubscriptionRequestOnServer(rejectingId, rejectReason, rejectReason);
+    const result = await rejectSubscriptionRequestOnServer(rejectingId, rejectReason, rejectReason);
+    if(!result.success){setActionNotice(result.message);return;}
     setRejectingId(null);
     setActionNotice(`Request declined: ${rejectReason}. Rejection notice dispatched to applicant.`);
     reloadRequests();
@@ -362,14 +363,14 @@ export const SubscriptionApprovalPanel: React.FC<SubscriptionApprovalPanelProps>
     e.preventDefault();
     if (!directEmail.trim()) return;
 
-    await manualDirectApproveUserOnServer(
+    try { await manualDirectApproveUserOnServer(
       directEmail.trim(),
       directName.trim(),
       directTier,
       directDuration,
       currentUser?.email || ADMIN_EMAIL,
       directNotes.trim() || 'Direct manual approval granted by admin'
-    );
+    ); } catch(err){setActionNotice(err instanceof Error?err.message:'Approval failed');return;}
 
     setFormSuccessMessage(`Account successfully approved and access activated for ${directEmail}!`);
     setDirectEmail('');
@@ -385,7 +386,7 @@ export const SubscriptionApprovalPanel: React.FC<SubscriptionApprovalPanelProps>
 
   const handleCreateTestSignUp = async () => {
     const testNum = Math.floor(1000 + Math.random() * 9000);
-    const testEmail = `applicant.${testNum}@gmail.com`;
+    const testEmail = `applicant.${testNum}@example.invalid`;
     const testName = `Applicant ${testNum}`;
 
     try {
@@ -395,7 +396,6 @@ export const SubscriptionApprovalPanel: React.FC<SubscriptionApprovalPanelProps>
         body: JSON.stringify({
           name: testName,
           email: testEmail,
-          password: 'TestPassword@2026',
           notes: 'Test applicant to verify admin@arinaplatform.com email authorization flow',
         }),
       });
@@ -443,6 +443,7 @@ export const SubscriptionApprovalPanel: React.FC<SubscriptionApprovalPanelProps>
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 py-6">
+
       {/* Header Banner */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-6 sm:p-8 text-white border border-indigo-900/50 shadow-xl relative overflow-hidden">
         <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-radial from-indigo-500/10 to-transparent pointer-events-none" />

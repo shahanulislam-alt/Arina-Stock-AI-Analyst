@@ -55,7 +55,7 @@ export const BacktestingView: React.FC<BacktestingViewProps> = ({
               </h2>
             </div>
             <p className="text-xs text-slate-400 mt-1 max-w-3xl">
-              Backtests the algorithmic breakout screening rules across historical DSE OHLCV datasets without look-ahead bias. Simulates next-day opening execution, real slippage, and standard DSE brokerage round-trip transaction costs.
+              Legacy SMA/RSI/volume strategy, separate from the Master Scanner. Research on structurally valid, non-synthetic historical observations. Models next-session entry, conservative stop-first exits, gap stops, and fees/slippage per side. Actual fills and data provenance are not independently verified.
             </p>
           </div>
 
@@ -106,23 +106,23 @@ export const BacktestingView: React.FC<BacktestingViewProps> = ({
           </div>
 
           <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
-            <label className="text-[10px] text-slate-400 uppercase font-sans block mb-1">Brokerage Fee %</label>
+            <label className="text-[10px] text-slate-400 uppercase font-sans block mb-1">Brokerage Fee % / side</label>
             <input
               type="number"
               step="0.1"
               value={brokerageFeePct}
-              onChange={(e) => setBrokerageFeePct(Number(e.target.value) || 0.4)}
+              onChange={(e) => setBrokerageFeePct(Number(e.target.value))}
               className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white"
             />
           </div>
 
           <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
-            <label className="text-[10px] text-slate-400 uppercase font-sans block mb-1">Slippage %</label>
+            <label className="text-[10px] text-slate-400 uppercase font-sans block mb-1">Slippage % / side</label>
             <input
               type="number"
               step="0.1"
               value={slippagePct}
-              onChange={(e) => setSlippagePct(Number(e.target.value) || 0.2)}
+              onChange={(e) => setSlippagePct(Number(e.target.value))}
               className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white"
             />
           </div>
@@ -169,27 +169,27 @@ export const BacktestingView: React.FC<BacktestingViewProps> = ({
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <span className="text-[11px] text-slate-400 uppercase font-sans block mb-1">+5% Hit Rate (T1)</span>
+          <span className="text-[11px] text-slate-400 uppercase font-sans block mb-1">+{target1Pct}% Hit Rate (T1)</span>
           <span className="text-2xl font-bold text-cyan-300 block">{backtestResult.target1HitRatePct}%</span>
-          <span className="text-[10px] text-slate-400 font-sans">Within 7–10 days</span>
+          <span className="text-[10px] text-slate-400 font-sans">Within {maxHoldingSessions} observations</span>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <span className="text-[11px] text-slate-400 uppercase font-sans block mb-1">+10% Hit Rate (T2)</span>
+          <span className="text-[11px] text-slate-400 uppercase font-sans block mb-1">+{target2Pct}% Hit Rate (T2)</span>
           <span className="text-2xl font-bold text-teal-300 block">{backtestResult.target2HitRatePct}%</span>
-          <span className="text-[10px] text-slate-400 font-sans">Full target expansion</span>
+          <span className="text-[10px] text-slate-400 font-sans">T2 before exit</span>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
           <span className="text-[11px] text-slate-400 uppercase font-sans block mb-1">Profit Factor</span>
           <span className="text-2xl font-bold text-amber-300 block">{backtestResult.profitFactor}</span>
-          <span className="text-[10px] text-slate-400 font-sans">Gross Wins / Losses</span>
+          <span className="text-[10px] text-slate-400 font-sans">Winning / losing net returns (equal trade size)</span>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <span className="text-[11px] text-slate-400 uppercase font-sans block mb-1">Max Drawdown</span>
-          <span className="text-2xl font-bold text-rose-400 block">-{backtestResult.maxDrawdownPct}%</span>
-          <span className="text-[10px] text-slate-400 font-sans">Peak-to-valley</span>
+          <span className="text-[11px] text-slate-400 uppercase font-sans block mb-1">Realized single-slot drawdown</span>
+          <span className="text-2xl font-bold text-rose-400 block">{backtestResult.drawdownSampleTrades?'-'+backtestResult.maxDrawdownPct+'%':'N/A'}</span>
+          <span className="text-[10px] text-slate-400 font-sans">{backtestResult.drawdownSampleTrades??0} non-overlapping trades; not mark-to-market</span>
         </div>
       </div>
 

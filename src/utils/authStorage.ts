@@ -27,7 +27,7 @@ export const DEFAULT_ACCOUNTS: StoredAccount[] = [
     id: 'user-shahanul-01',
     name: 'Shahanul Islam',
     email: 'shahanul.islam@gmail.com',
-    passwordHash: 'Dse@2026!',
+    passwordHash: '',
     createdAt: '2026-10-01T00:00:00.000Z',
     role: 'SUPER_ADMIN',
     isApproved: true,
@@ -37,7 +37,7 @@ export const DEFAULT_ACCOUNTS: StoredAccount[] = [
     id: 'user-admin-02',
     name: 'Platform Administrator',
     email: 'admin@arinaplatform.com',
-    passwordHash: 'Admin@2026!',
+    passwordHash: '',
     createdAt: '2026-10-01T00:00:00.000Z',
     role: 'SUPER_ADMIN',
     isApproved: true,
@@ -63,7 +63,8 @@ export function getRegisteredAccounts(): StoredAccount[] {
       // Purge any unwanted demo accounts from older sessions
       const sanitized = parsed.filter(
         (a) => a && a.email && a.email.toLowerCase() !== 'trader@dse-smartanalyst.ai'
-      );
+      ).map(a=>isOwnerEmail(a.email)?{...a,passwordHash:''}:a);
+      localStorage.setItem(USERS_DB_KEY,JSON.stringify(sanitized));
       // Ensure default admin accounts exist
       for (const def of DEFAULT_ACCOUNTS) {
         if (!sanitized.some((a) => a.email.toLowerCase() === def.email.toLowerCase())) {
@@ -183,6 +184,19 @@ export async function authenticateUser(
   rememberMe: boolean = true
 ): Promise<{ success: boolean; user?: UserProfile; error?: string; status?: string }> {
   const cleanEmail = email.trim().toLowerCase();
+  if(isOwnerEmail(cleanEmail)){
+    try{
+      const res=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:cleanEmail,password:pass}),cache:'no-store',credentials:'same-origin'});
+      const data=await res.json().catch(()=>null);
+      if(!res.ok||!data?.success){
+        const error=data?.code==='ADMIN_CONFIG_REQUIRED'?'Administrator runtime configuration is missing or invalid. Verify the preview runtime secrets in Cloudflare.':data?.code==='ORIGIN_REJECTED'?'The server rejected the browser origin. Open the correct application URL and retry.':res.status>=500?'Administrator login service is unavailable. Check the Worker logs.':res.status===401?'Administrator sign-in failed. Check your configured password.':'Unexpected sign-in response (HTTP '+res.status+'). Check the Worker logs.';
+        return {success:false,error};
+      }
+      getRegisteredAccounts(); // purge legacy browser-stored admin passwords
+      const user=cleanEmail===OWNER_EMAIL?getOwnerProfile():getAdminProfile();
+      saveCurrentUser(user,rememberMe);return {success:true,user};
+    }catch{return {success:false,error:'Administrator sign-in requires a connection to the server.'};}
+  }
 
   const accounts = getRegisteredAccounts();
   const found = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
@@ -205,6 +219,7 @@ export async function authenticateUser(
   try {
     const res = await fetch(`/api/subscription/status?email=${encodeURIComponent(cleanEmail)}`);
     const data = await res.json();
+    if(!res.ok||!data.success)return {success:false,error:'Approval verification unavailable. Please retry when the server is reachable.'};
 
     if (data.status === 'UNAPPROVED') {
       found.isApproved = false;
@@ -228,7 +243,7 @@ export async function authenticateUser(
       };
     }
 
-    if (data.status === 'PENDING' || (!data.isApproved && !found.isApproved)) {
+    if (data.status !== 'ACTIVE' || data.isApproved !== true || data.isSubscribed !== true) {
       found.isApproved = false;
       found.approvalStatus = 'PENDING';
       saveRegisteredAccounts(accounts);
@@ -245,14 +260,7 @@ export async function authenticateUser(
     if (data.tier) found.membershipTier = data.tier;
     saveRegisteredAccounts(accounts);
   } catch (err) {
-    // If offline and not previously approved, block login
-    if (!found.isApproved) {
-      return {
-        success: false,
-        status: 'PENDING',
-        error: 'Your account is pending administrator approval by admin@arinaplatform.com. You will be able to log in once approved.',
-      };
-    }
+    return {success:false,error:'Approval verification unavailable. Please retry when the server is reachable.'};
   }
 
   const userProfile: UserProfile = applyUserAccessRules({
@@ -295,18 +303,19 @@ export async function registerNewUser(
 
   // 1. Submit sign-up request to server
   try {
-    await fetch('/api/auth/register-request', {
+    const res=await fetch('/api/auth/register-request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: cleanName,
         email: cleanEmail,
-        password: pass,
         notes: 'User registration submitted via platform Sign Up form awaiting admin authorization',
       }),
     });
+    const result=await res.json().catch(()=>null);
+    if(!res.ok||!result?.success)return {success:false,error:'Registration was not accepted by the server. Contact the administrator or retry.'};
   } catch (err) {
-    console.warn('[Register] Error dispatching server register-request:', err);
+    return {success:false,error:'Registration could not reach the server. Please retry.'};
   }
 
   // 2. Save pending account locally
@@ -344,6 +353,7 @@ export function resetUserPassword(
 ): { success: boolean; error?: string } {
   const cleanEmail = email.trim().toLowerCase();
   const accounts = getRegisteredAccounts();
+  if(isOwnerEmail(cleanEmail))return {success:false,error:'Change the private administrator login password in Cloudflare runtime secrets.'};
   const idx = accounts.findIndex((a) => a.email.toLowerCase() === cleanEmail);
 
   if (idx === -1) {
