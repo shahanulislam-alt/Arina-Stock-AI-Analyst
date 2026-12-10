@@ -100,6 +100,11 @@ app.use((req,res,next)=>{
   if(p==='/api/subscription/approve-by-link'||p==='/api/subscription/reject-by-link'){
     return res.status(410).json({success:false,message:'Open the Approval Desk and sign in to review the request.'});
   }
+  // Private research release: legacy public onboarding and payment processing are not secure.
+  if(req.method==='POST'&&['/api/auth/register-request','/api/subscription/request'].includes(p)){
+    res.setHeader('Cache-Control','no-store');
+    return res.status(503).json({success:false,message:'Registration and payments are paused until secure authentication and merchant verification are implemented.'});
+  }
   if(!requiresAdmin(req.method,req.path))return next();
   res.setHeader('Cache-Control','no-store');
   if(!adminSameOrigin(req)||!adminSessionEmail(req))return res.status(401).json({success:false,message:'Administrator session required. Please sign in again.'});
@@ -260,7 +265,7 @@ function broadcastSse(eventType: string, data: unknown) {
 // Initialize Gemini Client
 const geminiApiKey = process.env.GEMINI_API_KEY;
 let ai: GoogleGenAI | null = null;
-if (geminiApiKey) {
+if (geminiApiKey && process.env.PAID_AI_ENABLED === 'true') {
   ai = new GoogleGenAI({
     apiKey: geminiApiKey,
     httpOptions: {
@@ -2410,7 +2415,9 @@ app.post('/api/subscription/approve', async (req: Request, res: Response) => {
     return res.status(400).json({ success: false, message: 'Request ID is required.' });
   }
 
-  const result = subscriptionStore.approveRequest(id, approvedBy);
+  const pending = subscriptionStore.getRequestById(id);
+  if(pending?.requestType==='SUBSCRIPTION')return res.status(503).json({success:false,message:'Paid approval is paused pending merchant-side payment verification.'});
+  const result = subscriptionStore.approveRequest(id, adminSessionEmail(req)!);
 
   if (!result.success || !result.request) {
     return res.status(404).json(result);
@@ -2705,31 +2712,9 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
     });
   }
 
-  const approvedUser = subscriptionStore.getApprovedUser(email);
-  const requests = subscriptionStore.getAllRequests().filter((r) => r.email.toLowerCase() === email);
-  const latestRequest = requests[0];
+  // An email query alone does not authenticate a subscriber.
+  return res.status(503).json({success:false,isSubscribed:false,isApproved:false,status:'SUBSCRIBER_AUTH_UNAVAILABLE'});
 
-  if (approvedUser && approvedUser.status === 'ACTIVE') {
-    return res.json({
-      success: true,
-      email,
-      isSubscribed: true,
-      isApproved: true,
-      tier: approvedUser.tier,
-      status: 'ACTIVE',
-      planName: approvedUser.planName,
-      expiresAt: approvedUser.expiresAt,
-    });
-  }
-
-  res.json({
-    success: true,
-    email,
-    isSubscribed: false,
-    isApproved: false,
-    tier: 'FREE',
-    status: latestRequest ? latestRequest.status : 'INACTIVE',
-  });
 });
 
 /**
@@ -3312,8 +3297,9 @@ app.post('/api/ai/compare-stock', async (req: Request, res: Response) => {
  * Telemetry endpoint for available AI models (Gemini + ChatGPT)
  */
 app.get('/api/ai/providers-status', (_req: Request, res: Response) => {
-  const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim());
-  const hasOpenAiKey = Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim());
+  const paidAiEnabled = process.env.PAID_AI_ENABLED === 'true';
+  const hasGeminiKey = Boolean(paidAiEnabled && process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim());
+  const hasOpenAiKey = Boolean(paidAiEnabled && process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim());
   const isQuotaExhausted = isOpenAiQuotaExhausted();
   const config = getAiModelConfig();
 
@@ -3335,6 +3321,8 @@ app.get('/api/ai/providers-status', (_req: Request, res: Response) => {
       reasoningFallback: config.reasoningFallbackModel,
       generalFallback: config.generalFallbackModel,
     },
+    paidAiEnabled,
+    billingNote: 'Provider billing dashboards are authoritative; no actual dollar-spend estimate is available here.',
     consensusEngine: 'ACTIVE',
   });
 });
