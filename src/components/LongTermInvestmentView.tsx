@@ -256,9 +256,9 @@ export const LongTermInvestmentView: React.FC<LongTermInvestmentViewProps> = ({
         {filteredCandidates.length === 0 ? (
           <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700/80 p-8">
             <Layers className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-700 dark:text-slate-200">No matching stocks found</h3>
+            <h3 className="text-base font-bold text-slate-700 dark:text-slate-200">{activeCandidates.length===0?'Verified fundamental coverage unavailable':'No matching stocks found'}</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Try adjusting your search query, sector, or risk criteria.
+              {activeCandidates.length===0?'Long-term valuation is withheld until verified financial inputs are available. See the Fundamental Quality tab for reported evidence.':'Try adjusting your search query, sector, or risk criteria.'}
             </p>
           </div>
         ) : (
