@@ -75,6 +75,8 @@ export type DataSourceType =
 export interface OHLCV {
   /** True when this candle was generated as padding (NOT a real DSE price). */
   synthetic?: boolean;
+  /** Validated imported historical candle; quote sync must not overwrite it. */
+  archived?: boolean;
   date: string; // YYYY-MM-DD
   open: number;
   high: number;

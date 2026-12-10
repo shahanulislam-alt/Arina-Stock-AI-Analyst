@@ -48,6 +48,7 @@ import {
 } from './dseLiveFeed.js';
 import { isCloudflareWorker, runtimeHooks } from './runtime.js';
 import { classifyFeedHealth } from './feedHealth.js';
+import { mergeSnapshotCandle } from './mergeSnapshotCandle.js';
 import { generateLongTermInvestmentCandidates } from '../utils/longTermEngine.js';
 import {
   generateAllStocksOlhcPredictions,
@@ -381,34 +382,11 @@ function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
     if (!quote || !(quote.ltp > 0)) continue;
 
     updatedCount++;
-    const lastCandle = company.ohlcvHistory[company.ohlcvHistory.length - 1];
-    const hasHigh = typeof quote.high === 'number' && quote.high > 0;
-    const hasLow = typeof quote.low === 'number' && quote.low > 0;
-
-    if (lastCandle && !lastCandle.synthetic && lastCandle.date === sessionDate) {
-      // Today's candle already exists: refresh it with DSE's figures.
-      lastCandle.close = quote.ltp;
-      lastCandle.high = hasHigh ? (quote.high as number) : Math.max(lastCandle.high, quote.ltp);
-      lastCandle.low = hasLow ? (quote.low as number) : Math.min(lastCandle.low, quote.ltp);
-      if (typeof quote.volume === 'number') lastCandle.volume = quote.volume;
-      if (typeof quote.turnoverMn === 'number') lastCandle.turnover = quote.turnoverMn;
-    } else {
-      // New session. DSE's feed has no "open" price, so yesterday's close (YCP) is used as the open reference.
-      const refOpen = quote.open ?? quote.ycp ?? quote.ltp;
-      const high = hasHigh ? (quote.high as number) : Math.max(refOpen, quote.ltp);
-      const low = hasLow ? (quote.low as number) : Math.min(refOpen, quote.ltp);
-      // Keep the candle valid: the open reference can never sit outside the day's real high/low.
-      const open = quote.open ?? Math.min(Math.max(refOpen, low), high);
-      company.ohlcvHistory.push({
-        date: sessionDate,
-        open,
-        high,
-        low,
-        close: quote.ltp,
-        volume: quote.volume ?? 0,
-        turnover: quote.turnoverMn ?? 0,
-      });
-    }
+    const phase = marketStatusFromPhase(snapshot.marketPhase, getDseSessionStatus(new Date(snapshot.fetchedAtIso)).isContinuousSession ? 'OPEN' : 'CLOSED');
+    const merged = mergeSnapshotCandle(company.ohlcvHistory, sessionDate, quote, phase === 'CLOSED' || phase === 'POST_CLOSE');
+    company.ohlcvHistory = merged.history;
+    // Do not calculate today's display indicators from a later archived session when KV is delayed.
+    const sessionHistory = company.ohlcvHistory.filter(b => b.date <= sessionDate);
 
     if (typeof quote.trades === 'number') {
       company.trades = quote.trades;
@@ -418,7 +396,9 @@ function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
       company.sellingTrades = Math.max(0, quote.trades - company.buyingTrades);
     }
 
-    company.technicals = evaluateTechnicals(company.ohlcvHistory);
+    if (!sessionHistory.length) continue;
+    company.technicals = evaluateTechnicals(sessionHistory);
+    company.technicals.currentPrice = quote.ltp;
     if (quote.ycp) {
       // DSE's own yesterday-close is the correct base for the daily change (also for unchanged stocks).
       company.technicals.prevClose = quote.ycp;
@@ -428,15 +408,15 @@ function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
       company.technicals.change = quote.delta;
       company.technicals.changePercent = quote.changePct;
     }
-    company.score = calculateScore(company.technicals, company.fundamentals, company.ohlcvHistory);
-    company.swingSetup = generateSwingSetup(company.tradingCode, company.companyName, company.technicals, company.fundamentals, company.score, company.ohlcvHistory);
-    company.intradaySetup = generateIntradaySetup(company.tradingCode, company.companyName, company.technicals, company.fundamentals, company.ohlcvHistory);
+    company.score = calculateScore(company.technicals, company.fundamentals, sessionHistory);
+    company.swingSetup = generateSwingSetup(company.tradingCode, company.companyName, company.technicals, company.fundamentals, company.score, sessionHistory);
+    company.intradaySetup = generateIntradaySetup(company.tradingCode, company.companyName, company.technicals, company.fundamentals, sessionHistory);
     company.dataSource = 'LIVE_DSE';
     company.lastUpdated = nowBst;
 
     // Date-wise historical database: only real figures.
-    const activeCandle = company.ohlcvHistory[company.ohlcvHistory.length - 1];
-    if (activeCandle) {
+    const activeCandle = merged.written;
+    if (activeCandle && !activeCandle.synthetic && (phase === 'CLOSED' || phase === 'POST_CLOSE')) {
       historicalPriceDb.upsertHistoricalRecord({
         symbol: company.tradingCode,
         trading_date: activeCandle.date,

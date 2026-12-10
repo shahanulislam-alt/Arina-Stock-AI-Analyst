@@ -745,7 +745,7 @@ function realHistoryFor(code: string, dataDate: string, csvCandle: Omit<OHLCV, '
   if (!rows || rows.length < MIN_REAL_CANDLES) return null;
   const candles: OHLCV[] = rows
     .filter((r) => {const d=new Date(r[0]+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===r[0]&&d.getUTCDay()<=4&&(!realHistoryAsOf||r[0]<=realHistoryAsOf)&&r.slice(1,6).every(Number.isFinite)&&r[3]>0&&r[3]<=Math.min(r[1],r[4])&&r[2]>=Math.max(r[1],r[4],r[3])&&r[5]>0;})
-    .map((r) => ({ date: r[0], open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5], turnover: r[6] }))
+    .map((r) => ({ date: r[0], open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5], turnover: r[6], archived: true }))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
   if (candles.length < MIN_REAL_CANDLES) return null;
   // Only append the CSV bar when it is newer than the available real history.
