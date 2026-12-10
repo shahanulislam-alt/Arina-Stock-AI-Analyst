@@ -24,10 +24,13 @@ Cloudflare dashboard -> Workers & Pages -> Plans -> Workers Paid.
 
 ## Step 4: Add the secrets on the Worker
 Worker -> Settings -> Variables and Secrets -> Add (type: Secret):
-- `GEMINI_API_KEY`
-- `OPENAI_API_KEY` (optional)
-- `SCRAPER_API_KEY` (any long random text)
-Secrets you added to the old Pages project do NOT carry over. Then redeploy.
+- `SCRAPER_API_KEY` (long random value, shared only with your trusted scraper)
+- `ADMIN_API_TOKEN` (private random signing key, minimum 32 characters)
+- `ADMIN_LOGIN_PASSWORD` (new unique administrator password, preferably 16+ characters)
+- `GEMINI_API_KEY` (only if Gemini is required)
+- `OPENAI_API_KEY` (only if OpenAI is required)
+
+Use different administrator secrets in Preview and Production. Do not put secrets in GitHub source, build variables or Vite client variables. Paid AI calls remain disabled unless the runtime variable PAID_AI_ENABLED is explicitly set to true; leave it unset/false until billing limits and authorization controls are verified. Subscriber registration and payments remain paused until secure identity and real merchant checkout are implemented. Secrets from the old Pages project do NOT carry over. Redeploy after setting the required Worker runtime secrets.
 
 ## Step 5: Move the domain
 1. Pages project -> Custom domains -> remove your domain.
