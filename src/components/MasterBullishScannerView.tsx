@@ -1,6 +1,7 @@
 import React, {useMemo,useState} from 'react';
 import type {DseCompanyData,MarketOverviewData} from '../types/dse.js';
 import {analyzeMasterUniverse,backtestMasterUniverse} from '../utils/masterBullishScanner.js';
+import {analyzeDs30} from '../utils/ds30Netting.js';
 import {compareMasterStrategies} from '../utils/masterStrategyResearch.js';
 export function MasterBullishScannerView({companies,overview,onSelectStock}:{companies:DseCompanyData[];overview:MarketOverviewData;onSelectStock:(code:string)=>void}){
  const [fee,setFee]=useState(0.4);
@@ -10,12 +11,14 @@ export function MasterBullishScannerView({companies,overview,onSelectStock}:{com
  const [recent,setRecent]=useState<{from:string;result:ReturnType<typeof backtestMasterUniverse>}|null>(null);
  const analysis=useMemo(()=>analyzeMasterUniverse(companies,overview,fee),[companies,overview,fee]);
  const {rows,watchlist,eligibleCount,rejectionCounts,rejected}=analysis;
+ const ds30=useMemo(()=>analyzeDs30(companies,overview),[companies,overview]);
  const fmt=(n:number|null)=>n===null?'Not supported':n.toFixed(2);
  return <section className="space-y-4 rounded-xl border border-slate-700 bg-slate-900 p-4 text-slate-100">
  <h2 className="text-xl font-bold text-emerald-300">AI Master Bullish Scanner — 10 Sessions</h2>
  <p className="text-sm text-slate-300">Quantitative research: MACD, RSI, volume breakout, EMA, ADX, OBV, CMF, price structure and market trend. Target 10–15% net of assumed fees, not a forecast or guaranteed return. No paid AI calls.</p>
  <div className="flex flex-wrap gap-4 text-sm"><span>Universe: {companies.length} loaded securities</span><span>Eligible with 60+ valid completed bars: {eligibleCount}</span><span>Strong Bullish: {rows.length}</span><span>Market date: {overview.marketDate||'Unavailable'}</span><span>Feed: {overview.freshnessStatus}</span><label>Fee per side (%) <input className="w-20 rounded border border-slate-600 bg-slate-800 p-1" type="number" min="0" max="4.9" step="0.1" value={fee} onChange={e=>{setFee(Number(e.target.value));setResearch(null);setRecent(null);setComparison(null);}}/></label></div>
  <p className="text-xs text-amber-300">Entry is a conditional breakout trigger, not an instruction to buy at any price. Skip gaps above entry. Targets expire after 10 trading sessions; stops may slip or fail in illiquid markets. Fundamental verification is pending (5 points withheld; maximum score 95). Historical hits are based on technical setups, not a validated probability.</p>
+ <div className="rounded border border-slate-700 p-3 text-xs space-y-1"><h3 className="font-semibold text-cyan-300">DS30 pressure context — not a trade score</h3><p>Covered constituents: {ds30.available}/30 · Positive: {ds30.positive} · Negative: {ds30.negative} · Balanced: {ds30.balanced}. Estimated close-location volume pressure only; no institutional flow claim or adjustment to the validated scoring rules.</p></div>
  {rows.length===0?<div role="status" className="rounded border border-amber-700 p-4">No qualified trade. Data may be incomplete, stale or no stock passes the strict filters. No forced picks.</div>:<div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr>{['Stock / date','Score /100','Close','Conditional entry','10% target','15% target','Stop loss','Net R/R','RSI / RVOL / ADX','Historical setup hits'].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead><tbody>{rows.map(r=><tr className="border-t border-slate-700" key={r.code}><td className="p-2"><button className="font-bold text-cyan-300" onClick={()=>onSelectStock(r.code)}>{r.code}</button><div>{r.asOf}</div></td><td className="p-2" title={Object.entries(r.breakdown).map(([k,v])=>k+': '+v).join(' | ')}>{r.score}</td><td className="p-2">{fmt(r.price)}</td><td className="p-2">{fmt(r.entry)}</td><td className="p-2 text-emerald-300">{fmt(r.t10)}</td><td className="p-2 text-emerald-300">{fmt(r.t15)}</td><td className="p-2 text-rose-300">{fmt(r.stop)}</td><td className="p-2">{r.rr.toFixed(2)}</td><td className="p-2">{r.rsi.toFixed(1)} / {r.rvol.toFixed(2)}x / {r.adx.toFixed(1)}</td><td className="p-2">{r.backtest.n?('10%: '+r.backtest.h10+'/'+r.backtest.n+'; 15%: '+(r.backtest.n15?r.backtest.h15+'/'+r.backtest.n15:'N/A')):'Insufficient samples'}</td></tr>)}</tbody></table></div>}
  <div className="rounded-lg border border-slate-700 p-3 space-y-3">
  <h3 className="font-semibold">Screening diagnostics — first failed condition</h3>
