@@ -24,8 +24,10 @@ The app runs as **one Cloudflare Worker**:
 4. **Set secrets** (each command asks you to type the value):
    ```bash
    npx wrangler secret put SCRAPER_API_KEY     # long random string, also used by scripts/dse_live_scraper.py
-   npx wrangler secret put GEMINI_API_KEY
-   npx wrangler secret put OPENAI_API_KEY      # optional
+   npx wrangler secret put ADMIN_API_TOKEN     # private random signing key, at least 32 characters
+   npx wrangler secret put ADMIN_LOGIN_PASSWORD # unique administrator password, at least 16 characters
+   npx wrangler secret put GEMINI_API_KEY      # only if Gemini is needed
+   npx wrangler secret put OPENAI_API_KEY      # only if OpenAI is needed
    ```
 5. **Build and deploy:**
    ```bash
@@ -110,8 +112,14 @@ npm run lint && npm test
   base; move to D1 if you grow. Concurrent admin edits are last-write-wins.
 - **Email via SMTP (nodemailer)** is not verified on Workers. Prefer an HTTP email API (Resend, Brevo, ...)
   for production.
-- **Admin routes are not authenticated** (see CHANGES_AND_FINDINGS.md, "Security"). Protect them with
-  Cloudflare Access before you accept real payments.
+- Administrator-only routes use server-signed, Secure, HttpOnly, SameSite=Strict sessions. Set separate
+  ADMIN_API_TOKEN and ADMIN_LOGIN_PASSWORD runtime secrets for Preview and Production. Configure
+  Cloudflare rate limiting or Access for /api/admin/login before public release.
+- Public subscriber registration, subscriber login/password reset, and payment submission are disabled in
+  the private hardening candidate. Do not accept customer payments until a managed identity system and a
+  real hosted merchant checkout with verified server callbacks are implemented and tested.
+- Paid AI calls are disabled unless PAID_AI_ENABLED=true. Leave it unset/false until authenticated usage,
+  provider billing limits and per-user quotas are implemented and reviewed.
 
 
 ### Preview build configuration (npm)
