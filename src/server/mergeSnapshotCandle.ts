@@ -25,7 +25,7 @@ export function mergeSnapshotCandle(history: OHLCV[], date: string, quote: LiveQ
     high: displayHigh, low: displayLow, close, volume: positive(volume) ? volume : 0,
     turnover: typeof quote.turnoverMn === 'number' && Number.isFinite(quote.turnoverMn) && quote.turnoverMn >= 0 ? quote.turnoverMn : 0,
     // Estimated OHLC is display-only; strict scanners and archive persistence reject it.
-    ...(complete ? {} : { synthetic: true }),
+    ...(complete ? {} : { synthetic: true, quoteOnly: true }),
   };
   const merged = [...history.filter(b => b.date !== date), bar].sort((a,b) => a.date.localeCompare(b.date));
   return { history: merged, written: bar };

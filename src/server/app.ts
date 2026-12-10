@@ -370,6 +370,11 @@ function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
     markFeedFailure(new Error('Snapshot session date unverified; no candles were written.'));
     return {updatedCount:0};
   }
+  // KV is eventually consistent: a late read must not roll back an already applied session.
+  if (lastSnapshot && (sessionDate < (lastSnapshot.summary.marketDate ?? '') ||
+      Date.parse(snapshot.fetchedAtIso) < Date.parse(lastSnapshot.fetchedAtIso))) {
+    return {updatedCount:0};
+  }
   const nowBst = snapshot.fetchedAtBst;
   const quoteMap = new Map<string, LiveQuote>(snapshot.quotes.map((q) => [q.code, q]));
 

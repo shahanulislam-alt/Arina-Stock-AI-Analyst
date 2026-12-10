@@ -823,18 +823,20 @@ export function buildMarketOverview(
   let sumTrades = 0;
 
   // The dataset date = newest real (non-synthetic) candle date across the universe.
-  let latestDate = '';
+  let latestDate = official?.marketDate ?? '';
   for (const c of companies) {
     const last = c.ohlcvHistory[c.ohlcvHistory.length - 1];
-    if (last && !last.synthetic && last.date > latestDate) latestDate = last.date;
+    if (!official?.marketDate && last && !last.synthetic && last.date > latestDate) latestDate = last.date;
   }
 
   const sectorMap = new Map<DseSector, { sumPct: number; count: number; turnover: number; leader: string; maxGain: number }>();
 
   for (const c of companies) {
     const t = c.technicals;
-    const last = c.ohlcvHistory[c.ohlcvHistory.length - 1];
-    const isCurrent = !!last && !last.synthetic && last.date === latestDate;
+    const last = c.ohlcvHistory.find(b => b.date === latestDate);
+    // A real quote can contribute price/volume totals even when its open is unavailable.
+    // It still cannot qualify as a verified historical candle in the scanners.
+    const isCurrent = !!last && (!last.synthetic || (last.quoteOnly === true && c.dataSource === 'LIVE_DSE'));
     const tradedToday = isCurrent && last.volume > 0;
 
     if (isCurrent) {

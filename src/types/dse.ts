@@ -77,6 +77,8 @@ export interface OHLCV {
   synthetic?: boolean;
   /** Validated imported historical candle; quote sync must not overwrite it. */
   archived?: boolean;
+  /** Actual quote price/volume with incomplete OHLC; not a verified historical candle. */
+  quoteOnly?: boolean;
   date: string; // YYYY-MM-DD
   open: number;
   high: number;
