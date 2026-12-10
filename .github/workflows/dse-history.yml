@@ -9,6 +9,9 @@ on:
       days:
         description: "How many calendar days of history to download"
         default: "150"
+concurrency:
+  group: dse-history-update
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
@@ -20,8 +23,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install bdshare pandas
+      - name: Validate history importer
+        run: python -m unittest discover -s scripts -p 'test_import_dse_history.py'
       - name: Download history from DSE
-        run: python scripts/import_dse_history.py "${{ github.event.inputs.days || '150' }}"
+        env:
+          HISTORY_DAYS: ${{ github.event.inputs.days || '150' }}
+        run: python scripts/import_dse_history.py "$HISTORY_DAYS"
       - name: Commit if changed
         run: |
           git config user.name "dse-history-bot"
