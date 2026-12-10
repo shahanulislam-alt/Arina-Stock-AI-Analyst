@@ -1,4 +1,5 @@
 import React from 'react';
+import {ApiExpenseTracker} from './ApiExpenseTracker.js';
 import {
   Settings,
   X,
@@ -34,7 +35,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-5">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
@@ -180,6 +181,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer */}
+        <ApiExpenseTracker />
         <div className="flex justify-end pt-3 border-t border-slate-800">
           <button
             onClick={onClose}
