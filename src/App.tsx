@@ -1,5 +1,5 @@
 import { adminFetch, lockAdminApi, adminSessionActive } from './utils/adminApi.js';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   LayoutDashboard,
   Layers,
@@ -135,6 +135,9 @@ export default function App() {
   const [nextUpdateSec, setNextUpdateSec] = useState<number>(60);
   const [marketStatusIndicator, setMarketStatusIndicator] = useState<string>('DATA UNAVAILABLE');
   const [isAutoUpdatePaused, setIsAutoUpdatePaused] = useState<boolean>(false);
+  // A ref lets the one-time polling/SSE effect honor the latest pause state without reconnecting.
+  const autoUpdatePausedRef = useRef(isAutoUpdatePaused);
+  useEffect(() => { autoUpdatePausedRef.current = isAutoUpdatePaused; }, [isAutoUpdatePaused]);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState<boolean>(false);
 
   // Modals
@@ -201,6 +204,7 @@ export default function App() {
         eventSource = new EventSource('/api/dse/stream');
 
         eventSource.addEventListener('init', (e: MessageEvent) => {
+          if (autoUpdatePausedRef.current) return;
           try {
             const payload = JSON.parse(e.data);
             if (payload.overview) setOverview(payload.overview);
@@ -213,6 +217,7 @@ export default function App() {
 
         let isFetchingData = false;
         eventSource.addEventListener('market-tick', (e: MessageEvent) => {
+          if (autoUpdatePausedRef.current) return;
           try {
             const payload = JSON.parse(e.data);
             if (payload.overview) setOverview(payload.overview);
@@ -243,6 +248,7 @@ export default function App() {
         });
 
         eventSource.addEventListener('countdown-ping', (e: MessageEvent) => {
+          if (autoUpdatePausedRef.current) return;
           try {
             const payload = JSON.parse(e.data);
             if (typeof payload.nextUpdateInSec === 'number') {
@@ -258,26 +264,36 @@ export default function App() {
       }
     }, 1000);
 
-    // Local countdown ticker & automatic 60-second polling fallback
+    // Polling is separate from React state updates: the pause control must stop
+    // both network requests and the countdown, and a failed request must not look live.
+    let secondsUntilPoll = 60;
     const timer = setInterval(() => {
-      setNextUpdateSec((prev) => {
-        if (prev <= 1) {
-          // Re-fetch data on 60-second boundary
-          throttledFetchWithBackoff<{ success: boolean; companies: DseCompanyData[]; overview: MarketOverviewData }>('/api/dse/data', {
-            cacheTtlMs: 10_000,
-          })
-            .then((data) => {
-              if (data?.companies) setCompanies(data.companies);
-              if (data?.overview) {
-                  setOverview(data.overview);
-                  setMarketStatusIndicator(indicatorFromOverview(data.overview));
-                }
-            })
-            .catch(() => {});
-          return 60;
-        }
-        return prev - 1;
-      });
+      if (autoUpdatePausedRef.current) return;
+      secondsUntilPoll -= 1;
+      if (secondsUntilPoll > 0) {
+        setNextUpdateSec(secondsUntilPoll);
+        return;
+      }
+      secondsUntilPoll = 60;
+      setNextUpdateSec(secondsUntilPoll);
+      void throttledFetchWithBackoff<{ success: boolean; companies: DseCompanyData[]; overview: MarketOverviewData }>('/api/dse/data', {
+        cacheTtlMs: 10_000,
+      })
+        .then((data) => {
+          if (!data?.success || !Array.isArray(data.companies) || !data.overview) {
+            throw new Error('DSE API returned an incomplete response.');
+          }
+          setCompanies(data.companies);
+          setOverview(data.overview);
+          setFeedError(data.overview.feedError ?? null);
+          setMarketStatusIndicator(indicatorFromOverview(data.overview));
+        })
+        .catch(() => {
+          const message = 'Automatic DSE refresh failed. Previously displayed prices may be stale.';
+          setFeedError(message);
+          setMarketStatusIndicator('STALE');
+          setOverview((previous) => ({ ...previous, freshnessStatus: 'STALE', feedError: message }));
+        });
     }, 1000);
 
     return () => {

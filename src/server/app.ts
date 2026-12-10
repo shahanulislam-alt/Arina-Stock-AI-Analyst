@@ -47,6 +47,7 @@ import {
   isPlausibleSessionDate,
 } from './dseLiveFeed.js';
 import { isCloudflareWorker, runtimeHooks } from './runtime.js';
+import { classifyFeedHealth } from './feedHealth.js';
 import { generateLongTermInvestmentCandidates } from '../utils/longTermEngine.js';
 import {
   generateAllStocksOlhcPredictions,
@@ -3005,7 +3006,7 @@ app.post('/api/notifications/clear-history', (_req: Request, res: Response) => {
 app.get('/api/health', (_req: Request, res: Response) => {
   const bstTime = new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }) + ' BST';
   res.json({
-    status: 'HEALTHY',
+    status: classifyFeedHealth(Boolean(lastSnapshot), marketOverview.freshnessStatus, lastFetchError),
     system: 'DSE Smart Analyst AI Production Terminal',
     serverUptimeSeconds: Math.floor(process.uptime()),
     serverTimeBst: bstTime,
@@ -3016,6 +3017,10 @@ app.get('/api/health', (_req: Request, res: Response) => {
       lastSuccessfulFetchBst: lastSuccessfulFetchTimestamp || 'NEVER (no successful DSE fetch yet)',
       lastFetchError,
       snapshotSource: lastSnapshot?.source ?? null,
+      snapshotFetchedAtIso: lastSnapshot?.fetchedAtIso ?? null,
+      snapshotAgeSeconds: lastSnapshot && Number.isFinite(Date.parse(lastSnapshot.fetchedAtIso))
+        ? Math.max(0, Math.floor((Date.now() - Date.parse(lastSnapshot.fetchedAtIso)) / 1000))
+        : null,
       marketDate: marketOverview.marketDate ?? null,
       totalsSource: marketOverview.totalsSource ?? null,
       indicesAvailable: marketOverview.indicesAvailable ?? false,
