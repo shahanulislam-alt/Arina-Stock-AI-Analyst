@@ -82,3 +82,23 @@ and still labelled them `LIVE DATA`.
 - MACD needs real history: run `scripts/import_dse_history.py` once (or the GitHub Action).
 - Admin routes are unauthenticated (see round 1, "Security"). Use Cloudflare Access before taking payments.
 - Alerts work while the app is open in a browser. Alerts when the app is closed (push/Telegram) are not implemented; the existing Telegram/email settings do not yet send MACD alerts.
+
+
+---
+
+# Round 3: private production-hardening candidate (10 December 2026)
+
+This section supersedes the earlier Round 1 / Round 2 statements that administrator routes were unauthenticated.
+The current main branch has a server-signed administrator session gate. The reviewed hardening candidate adds:
+
+- Browser-local subscriber password storage and legacy subscriber sign-in are disabled; only server-authenticated administrator sign-in remains available.
+- Public subscriber registration and payment submission return a maintenance response until secure identity and merchant verification are implemented.
+- Simulated card/OTP collection has been removed from the candidate UI.
+- Administrator-only reads/mutations and cost-bearing AI/manual refresh endpoints require the server session.
+- OpenAI, Gemini and Groq calls are disabled unless PAID_AI_ENABLED=true.
+- Historical imports preserve previous archive coverage, reject malformed OHLC/volume rows and fail on inadequate latest-session coverage; retained legacy rows are not thereby certified as genuine.
+- Master Bullish Scanner validates DSE calendar dates and matching index-session evidence; exploratory backtests remain research only.
+- Fundamental Quality initially displays only the GP 2025 annual-report evidence record; all other issuers remain unavailable until verified reports are added.
+- Monthly service-cost tracking is a manual browser-local ledger, not a live billing integration or hard spending cap.
+
+The candidate is on work/production-hardening-2026-12-10, based on current main. It has not been deployed to Production. Preview deployment and Cloudflare runtime-secret checks remain outstanding. See PRODUCTION_HARDENING.md before release.
