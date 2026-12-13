@@ -120,8 +120,8 @@ export const TRANSLATIONS: Translations = {
     bn: 'বাজার ওভারভিউ',
   },
   tabCandlestick: {
-    en: 'Candlestick Analysis (StockNow)',
-    bn: 'ক্যান্ডেলস্টিক অ্যানালাইসিস (স্টকনও)',
+    en: 'Candlestick chart',
+    bn: 'ক্যান্ডেলস্টিক অ্যানালাইসিস',
   },
   tabLongTerm: {
     en: 'Long-Term (3M & 6M)',
@@ -136,7 +136,7 @@ export const TRANSLATIONS: Translations = {
     bn: 'সাবস্ক্রিপশন অনুমোদন ডেস্ক',
   },
   tabOrderbook: {
-    en: 'Top 20 Volume (Buy/Sell Qty)',
+    en: 'Volume leaders',
     bn: 'শীর্ষ ২০ ভলিউম (বায়/সেল)',
   },
   tabVsaTracker: {
@@ -180,7 +180,7 @@ export const TRANSLATIONS: Translations = {
     bn: 'স্বয়ংক্রিয় নোটিফিকেশন',
   },
   tabPredictiveAnalyzer: {
-    en: 'DSE AI Breakout & Predictive Swing Analyzer',
+    en: 'Breakout analysis',
     bn: 'ডিএসই এআই ব্রেকআউট ও প্রেডিক্টিভ সুইং অ্যানালাইজার',
   },
   tabOlhcPredictor: {

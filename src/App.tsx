@@ -1,3 +1,4 @@
+import {playMode} from './platform.js';
 import { adminFetch, lockAdminApi, adminSessionActive } from './utils/adminApi.js';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -20,25 +21,25 @@ import {
 } from 'lucide-react';
 import { Header } from './components/Header.js';
 import { MarketOverviewView } from './components/MarketOverviewView.js';
-import { CompanyScannerView } from './components/CompanyScannerView.js';
-import { BullishStockScannerView } from './components/BullishStockScannerView.js';
-import { RsiMacdBullishScannerView } from './components/RsiMacdBullishScannerView.js';
-import { Ds30NettingView } from './components/Ds30NettingView.js';
-import { MasterBullishScannerView } from './components/MasterBullishScannerView.js';
-import { Sbm10View } from './components/Sbm10View.js';
-import { MacdSignalsView } from './components/MacdSignalsView.js';
+const CompanyScannerView=React.lazy(()=>import('./components/CompanyScannerView.js').then(m=>({default:m.CompanyScannerView})));
+const BullishStockScannerView=React.lazy(()=>import('./components/BullishStockScannerView.js').then(m=>({default:m.BullishStockScannerView})));
+const RsiMacdBullishScannerView=React.lazy(()=>import('./components/RsiMacdBullishScannerView.js').then(m=>({default:m.RsiMacdBullishScannerView})));
+const Ds30NettingView=React.lazy(()=>import('./components/Ds30NettingView.js').then(m=>({default:m.Ds30NettingView})));
+const MasterBullishScannerView=React.lazy(()=>import('./components/MasterBullishScannerView.js').then(m=>({default:m.MasterBullishScannerView})));
+const Sbm10View=React.lazy(()=>import('./components/Sbm10View.js').then(m=>({default:m.Sbm10View})));
+const MacdSignalsView=React.lazy(()=>import('./components/MacdSignalsView.js').then(m=>({default:m.MacdSignalsView})));
 import { MacdAlertToasts, useMacdAlerts } from './components/MacdAlerts.js';
-import { AiPriceProfitNotificationsView } from './components/AiPriceProfitNotificationsView.js';
-import { PotentialBullishCandidateView } from './components/PotentialBullishCandidateView.js';
-import { TechnicalAnalysisView } from './components/TechnicalAnalysisView.js';
-import { FundamentalAnalysisView } from './components/FundamentalAnalysisView.js';
-import { BullishSignalView } from './components/BullishSignalView.js';
-import { SwingTradingView } from './components/SwingTradingView.js';
-import { IntradayTradingView } from './components/IntradayTradingView.js';
-import { BacktestingView } from './components/BacktestingView.js';
-import { ScheduledReportsView } from './components/ScheduledReportsView.js';
-import { TopVolumeOrderBookView } from './components/TopVolumeOrderBookView.js';
-import { VsaSyndicateTrackerView } from './components/VsaSyndicateTrackerView.js';
+const AiPriceProfitNotificationsView=React.lazy(()=>import('./components/AiPriceProfitNotificationsView.js').then(m=>({default:m.AiPriceProfitNotificationsView})));
+const PotentialBullishCandidateView=React.lazy(()=>import('./components/PotentialBullishCandidateView.js').then(m=>({default:m.PotentialBullishCandidateView})));
+const TechnicalAnalysisView=React.lazy(()=>import('./components/TechnicalAnalysisView.js').then(m=>({default:m.TechnicalAnalysisView})));
+const FundamentalAnalysisView=React.lazy(()=>import('./components/FundamentalAnalysisView.js').then(m=>({default:m.FundamentalAnalysisView})));
+const BullishSignalView=React.lazy(()=>import('./components/BullishSignalView.js').then(m=>({default:m.BullishSignalView})));
+const SwingTradingView=React.lazy(()=>import('./components/SwingTradingView.js').then(m=>({default:m.SwingTradingView})));
+const IntradayTradingView=React.lazy(()=>import('./components/IntradayTradingView.js').then(m=>({default:m.IntradayTradingView})));
+const BacktestingView=React.lazy(()=>import('./components/BacktestingView.js').then(m=>({default:m.BacktestingView})));
+const ScheduledReportsView=React.lazy(()=>import('./components/ScheduledReportsView.js').then(m=>({default:m.ScheduledReportsView})));
+const TopVolumeOrderBookView=React.lazy(()=>import('./components/TopVolumeOrderBookView.js').then(m=>({default:m.TopVolumeOrderBookView})));
+const VsaSyndicateTrackerView=React.lazy(()=>import('./components/VsaSyndicateTrackerView.js').then(m=>({default:m.VsaSyndicateTrackerView})));
 import { MarketLeaderboard } from './components/MarketLeaderboard.js';
 import { AuthModal } from './components/AuthModal.js';
 import { DataImportModal } from './components/DataImportModal.js';
@@ -51,14 +52,14 @@ import { buildMarketOverview, buildSeedDatabase } from './data/dseSeedData.js';
 import { ShieldAlert } from 'lucide-react';
 
 import { TradingScheduleModal } from './components/TradingScheduleModal.js';
-import { LongTermInvestmentView } from './components/LongTermInvestmentView.js';
-import { CandlestickTerminalView } from './components/CandlestickTerminalView.js';
+const LongTermInvestmentView=React.lazy(()=>import('./components/LongTermInvestmentView.js').then(m=>({default:m.LongTermInvestmentView})));
+const CandlestickTerminalView=React.lazy(()=>import('./components/CandlestickTerminalView.js').then(m=>({default:m.CandlestickTerminalView})));
 import { SubscriptionLockView } from './components/SubscriptionLockView.js';
-import { SubscriptionApprovalPanel } from './components/SubscriptionApprovalPanel.js';
+const SubscriptionApprovalPanel=React.lazy(()=>import('./components/SubscriptionApprovalPanel.js').then(m=>({default:m.SubscriptionApprovalPanel})));
 import { PaymentGatewayCheckoutView, usePlan, Review, paymentSession } from './components/PaymentGatewayCheckoutView.js';
 import { DashboardAccountLinks, VerticalSidebarNav } from './components/VerticalSidebarNav.js';
-import { PredictiveSwingAnalyzerView } from './components/PredictiveSwingAnalyzerView.js';
-import { NextDayOlhcAnalyzerView } from './components/NextDayOlhcAnalyzerView.js';
+const PredictiveSwingAnalyzerView=React.lazy(()=>import('./components/PredictiveSwingAnalyzerView.js').then(m=>({default:m.PredictiveSwingAnalyzerView})));
+const NextDayOlhcAnalyzerView=React.lazy(()=>import('./components/NextDayOlhcAnalyzerView.js').then(m=>({default:m.NextDayOlhcAnalyzerView})));
 import { MarketStatusIndicator } from './types/dse.js';
 import { throttledFetchWithBackoff } from './utils/apiClient.js';
 import { BarChart2, UserCheck, CreditCard, Mail, Phone } from 'lucide-react';
@@ -105,8 +106,18 @@ export default function App() {
   // Primary App State
   const [companies, setCompanies] = useState<DseCompanyData[]>(() => buildSeedDatabase());
   // MACD buy/sell alerts run here so they arrive whichever tab is open.
-  const [overview, setOverview] = useState<MarketOverviewData>(() => buildMarketOverview(buildSeedDatabase()));
-  const [activeTab, setActiveTab] = useState<TabType>(location.search.includes('checkout=')?'payment':'overview');
+  const [overview, setOverview] = useState<MarketOverviewData>(() => buildMarketOverview(companies));
+  const [route, changeRoute]=useState(()=>location.hash.slice(1)||(!playMode&&location.search.includes('checkout=')?'payment':'overview'));
+  function setActiveTab(id:TabType){
+   if(location.hash!=="#"+id)history.pushState(null,"","#"+id);
+   changeRoute(id);window.scrollTo(0,0);
+  }
+  useEffect(()=>{
+   const restore=()=>{changeRoute(location.hash.slice(1)||"overview");window.scrollTo(0,0)};
+   window.addEventListener("popstate",restore);window.addEventListener("hashchange",restore);
+   return ()=>{window.removeEventListener("popstate",restore);window.removeEventListener("hashchange",restore)};
+  },[]);
+  useEffect(()=>{document.documentElement.lang=language},[language]);
   const [selectedStockCode, setSelectedStockCode] = useState<string>('SQURPHARMA');
 
   // User Authentication State
@@ -171,7 +182,7 @@ export default function App() {
       })
       .then(async (data) => {
         // Seed has ~65 names. Official feed has ~600. Pull it via our API proxy.
-        if (!data?.companies || data.companies.length < 100) {
+        if (isOwnerEmail(currentUser?.email) && (!data?.companies || data.companies.length < 100)) {
           try {
             const res = await fetch('/api/dse/sync-live', { method: 'POST' });
             const official = await res.json();
@@ -190,7 +201,7 @@ export default function App() {
         console.warn('Backend /api/dse/data fallback to local seed data:', err);
         setFeedError('Verified DSE feed could not be loaded.');
         setNotification({
-          message: 'The server API is not reachable at this address (site is served as static files only). Deploy it as a Cloudflare Worker: see DEPLOY_STEP_BY_STEP.md.',
+          message: 'Market data is unavailable. Check your connection and refresh.',
           type: 'error',
         });
       }).finally(() => setIsInitialFeedLoading(false));
@@ -389,12 +400,13 @@ export default function App() {
     lockAdminApi();
     clearCurrentUser();
     setCurrentUser(null);
+    setActiveTab("overview");
     showNotification('You have logged out of the terminal session.', 'info');
   };
 
   const handleAuthSuccess = (user: UserProfile, message: string) => {
     setCurrentUser(user);
-    if(!isOwnerEmail(user.email))setActiveTab("payment");
+    if(!isOwnerEmail(user.email))setActiveTab(playMode?"overview":"payment");
     showNotification(message, 'success');
   };
 
@@ -414,7 +426,7 @@ export default function App() {
       });
   };
 
-  const isOwner = isOwnerEmail(currentUser?.email);
+  const isOwner = !playMode && isOwnerEmail(currentUser?.email);
 
   // Browser membership fields alone must not unlock the subscriber interface.
   // This is a UI guard only; paid APIs remain admin-only until subscriber sessions exist.
@@ -460,7 +472,7 @@ export default function App() {
     featureTitle: string;
   }[] = [
     { id: 'overview', label: t('tabOverview', 'Market Overview'), icon: <LayoutDashboard className="w-4 h-4" />, isPremium: false, featureTitle: 'DSE Market Statistics & Overview' },
-    { id: 'candlestick', label: t('tabCandlestick', 'Candlestick Analysis (StockNow)'), icon: <BarChart2 className="w-4 h-4 text-cyan-400" />, badge: 'INDICATORS', isPremium: true, featureTitle: 'StockNow Candlestick Analysis with Volume 20 SMA, RSI 14 & MACD' },
+    { id: 'candlestick', label: t('tabCandlestick', 'Candlestick Analysis (StockNow)'), icon: <BarChart2 className="w-4 h-4 text-cyan-400" />, badge: 'INDICATORS', isPremium: true, featureTitle: 'Candlestick chart with RSI, MACD and volume' },
     { id: 'ai-breakout-predictor', label: t('tabPredictiveAnalyzer', 'DSE AI Breakout & Predictive Swing Analyzer'), icon: <Zap className="w-4 h-4 text-emerald-400" />, badge: 'MACD+RSI', isPremium: true, featureTitle: 'DSE AI Breakout & Predictive Swing Analyzer (10-Factor False Breakout & Price Targets)' },
     { id: 'olhc-predictor', label: t('tabOlhcPredictor', 'Next-Day OLHC (AI Price Idea)'), icon: <Sparkles className="w-4 h-4 text-cyan-400" />, badge: 'ALL STOCKS', isPremium: true, featureTitle: 'Next-Day OLHC Price Idea based on Previous Day OLHC (AI Quantitative System)' },
     { id: 'long-term', label: t('tabLongTerm', 'Long-Term (3M & 6M)'), icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: '3M & 6M', isPremium: true, featureTitle: 'Long-Term Fundamental Investment Models' },
@@ -478,12 +490,12 @@ export default function App() {
     { id: 'vsa-tracker', label: t('tabVsaTracker', 'VSA & Syndicate Tracker'), icon: <ShieldAlert className="w-4 h-4 text-cyan-400" />, badge: 'SMART MONEY', isPremium: true, featureTitle: 'VSA & Syndicate Volume Manipulation Tracker' },
     { id: 'scanner', label: t('tabScanner', 'All-Company Scanner'), icon: <Search className="w-4 h-4" />, badge: `${companies.length}`, isPremium: true, featureTitle: 'All-Company Market Scanner' },
     { id: 'bullish-scanner', label: t('tabBullishScanner', 'Bullish Stock Scanner'), icon: <TrendingUp className="w-4 h-4" />, badge: '100-PT', isPremium: true, featureTitle: '100-Point Bullish Algorithm Scanner' },
-    { id: 'rsi-macd-scanner', label: 'RSI 50–60 + MACD Scanner', icon: <TrendingUp className="w-4 h-4 text-cyan-400" />, badge: 'RSI 50-60', isPremium: true, featureTitle: 'RSI 50–60 + MACD Bullish Crossover & RVOL Scanner' },
-      { id: 'master-bullish', label: 'AI Master Bullish Scanner', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: '10–15%', isPremium: true, featureTitle: 'Master Bullish Scanner — 10 Sessions' },
+    { id: 'rsi-macd-scanner', label: language==='bn'?'RSI ও MACD স্ক্যানার':'RSI 50–60 + MACD scanner', icon: <TrendingUp className="w-4 h-4 text-cyan-400" />, badge: 'RSI 50-60', isPremium: true, featureTitle: 'RSI 50–60 + MACD Bullish Crossover & RVOL Scanner' },
+      { id: 'master-bullish', label: language==='bn'?'মাস্টার বুলিশ স্ক্যানার':'Master bullish scanner', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: '10–15%', isPremium: true, featureTitle: 'Master Bullish Scanner — 10 Sessions' },
       { id: 'sbm-10', label: 'Sustained Bullish Momentum (SBM-10)', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: 'SBM-10', isPremium: true, featureTitle: 'Sustained Bullish Momentum (SBM-10) 7–10 Day Scanner' },
-    { id: 'macd-signals', label: 'MACD Indication', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: `${macdAlerts.buyCount}▲ ${macdAlerts.sellCount}▼`, isPremium: true, featureTitle: 'MACD Indication: green BUY when MACD turns up, red SELL when it turns down' },
+    { id: 'macd-signals', label: language==='bn'?'MACD সংকেত':'MACD signals', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: `${macdAlerts.buyCount}▲ ${macdAlerts.sellCount}▼`, isPremium: true, featureTitle: 'MACD Indication: green BUY when MACD turns up, red SELL when it turns down' },
     { id: 'potential-bullish-candidate', label: 'Potential Bullish Stock Candidate', icon: <Award className="w-4 h-4 text-amber-400" />, badge: 'SETUP TAB', isPremium: true, featureTitle: 'Potential Bullish Stock Candidate Screener (RSI 50-60 & MACD Setups)' },
-    { id: 'ai-notifications', label: 'AI Price & Profit Alerts (10%-15%)', icon: <Bell className="w-4 h-4 text-emerald-400" />, badge: 'AI NOTIFICATIONS', isPremium: true, featureTitle: 'AI Price & Profit Notifications with Buyer/Seller Dominance Analysis' },
+    { id: 'ai-notifications', label: language==='bn'?'দাম সতর্কতা':'Price alerts', icon: <Bell className="w-4 h-4 text-emerald-400" />, badge: 'AI NOTIFICATIONS', isPremium: true, featureTitle: 'AI Price & Profit Notifications with Buyer/Seller Dominance Analysis' },
     { id: 'technical', label: t('tabTechnical', 'Technical Analysis'), icon: <LineChart className="w-4 h-4" />, isPremium: true, featureTitle: 'Technical Indicators & RSI Alerts' },
     { id: 'fundamental', label: t('tabFundamental', 'Fundamental Quality'), icon: <FileSpreadsheet className="w-4 h-4" />, isPremium: true, featureTitle: 'Fundamental Balance Sheet Analysis' },
     { id: 'bullish', label: t('tabBullishSignals', 'Bull-Trap & Signals'), icon: <Award className="w-4 h-4" />, isPremium: true, featureTitle: 'Bull-Trap Defense & Scoring' },
@@ -493,6 +505,9 @@ export default function App() {
     { id: 'schedule', label: t('tabAutomation', 'Automation & Notifications'), icon: <Calendar className="w-4 h-4" />, badge: 'TELEGRAM & EMAIL', isPremium: true, featureTitle: 'Automated Telegram & Email Notifications' },
   ];
 
+  const visibleTabs=tabs.filter(t=>(t.id!=="schedule"||isOwner)&&(!playMode||t.id!=="payment"));
+  const activeTab:TabType=visibleTabs.find(t=>t.id===route)?.id||"overview";
+  const demo=overview.dataSource==="SEED_BENCHMARK";
   return (
     <div className={`min-h-screen ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'} flex flex-col font-sans selection:bg-cyan-500 selection:text-white`}>
       {/* Platform Header */}
@@ -509,7 +524,7 @@ export default function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenTelegram={() => setActiveTab('schedule')}
         onOpenSchedule={() => setIsScheduleModalOpen(true)}
-        onOpenPayment={() => setActiveTab('payment')}
+        onOpenPayment={playMode?()=>setActiveTab("overview"):()=>setActiveTab("payment")}
         onOpenApprovals={() => setActiveTab('approvals')}
         isOwner={isOwner}
         nextUpdateSec={nextUpdateSec}
@@ -522,26 +537,26 @@ export default function App() {
       />
 
       {/* Authenticated Persistent Market Leaderboard Header Component */}
-      {currentUser && (
-        <MarketLeaderboard
+      {currentUser && activeTab==="overview" && !demo && (
+        <details className="mx-3 mt-2 text-slate-200"><summary className="cursor-pointer py-3 text-sm">{language==="bn"?"বাজারের শীর্ষ তালিকা":"Market leaders"}</summary><MarketLeaderboard
           overview={overview}
           companies={companies}
           user={currentUser && !isOwner && isSubscribed ? {...currentUser,membershipTier:"PRO"} : currentUser}
           onSelectStock={handleSelectStock}
-        />
+        /></details>
       )}
 
       {/* MACD BUY (green) / SELL (red) alerts */}
       <MacdAlertToasts
-        toasts={macdAlerts.toasts}
+        toasts={demo||!isSubscribed?[]:macdAlerts.toasts}
         onDismiss={macdAlerts.dismissToast}
         onOpen={() => setActiveTab('macd-signals')}
       />
 
       {/* Floating Notification Toast */}
       {notification && (
-        <div className="fixed bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 sm:max-w-md bg-slate-900 border border-slate-700 shadow-xl rounded-xl p-3 flex items-center justify-between gap-3 text-xs text-white">
-          <div className="flex items-center gap-2">
+        <div className="fixed bottom-24 md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 sm:max-w-md bg-slate-900 border border-slate-700 shadow-xl rounded-xl p-3 flex items-center justify-between gap-3 text-xs text-white">
+          <div className="flex items-center gap-2" role="status">
             {notification.type === 'success' ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             ) : (
@@ -556,24 +571,27 @@ export default function App() {
       )}
 
       {/* Full-width dashboard navigation and active view */}
-      <div className="w-full flex-1 px-4 py-5 sm:px-6 lg:px-8">
-        <div className="mx-auto flex w-full max-w-[1880px] flex-col gap-5">
+      <div className="w-full flex-1 px-3 py-2 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-[1880px] flex-col gap-1">
           <VerticalSidebarNav
-            tabs={tabs}
+            tabs={visibleTabs}
             activeTab={activeTab}
             onSelectTab={(tabId) => setActiveTab(tabId)}
             isSubscribed={isSubscribed}
           />
 
           {/* Main Content Area */}
-          <main className="w-full min-w-0">
+          <main data-view={activeTab} className="w-full min-w-0">
+          <ViewBoundary key={activeTab}>
+          <React.Suspense fallback={<p role="status" className="p-6 text-cyan-200">{language==="bn"?"লোড হচ্ছে…":"Loading tool…"}</p>}>
+          {(isSubscribed||activeTab==="overview")&&activeTab!=="payment"&&activeTab!=="approvals"&&(demo||feedError||overview.freshnessStatus==="STALE")&&<div role="status" className="rounded-xl bg-amber-950 text-amber-100 text-sm p-3 mb-3">{demo?(isInitialFeedLoading?"Loading market data…":"Market feed unavailable. Sample figures are for demonstration only."): "Data may be out of date. Check the session date before using these figures."}</div>}
         {/* Unsubscribed / Unauthenticated Paywall: only Market Overview and Payment Gateway are accessible without active subscription */}
         {!isSubscribed && activeTab !== 'overview' && activeTab !== 'payment' ? (
           <SubscriptionLockView
             featureName={tabs.find((t) => t.id === activeTab)?.featureTitle || 'Subscriber Facility'}
             currentUser={currentUser}
             onOpenAuth={() => setIsAuthModalOpen(true)}
-            onOpenPayment={() => setActiveTab('payment')}
+            onOpenPayment={playMode?()=>setActiveTab("overview"):()=>setActiveTab("payment")}
           />
         ) : (
           <>
@@ -600,7 +618,7 @@ export default function App() {
                 companies={companies}
                 overview={overview}
                 onSelectStock={handleSelectStock}
-                onOpenAiModal={(code) => setAiModalCode(code)}
+                onOpenAiModal={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
               />
             )}
 
@@ -609,7 +627,7 @@ export default function App() {
                 companies={companies}
                 overview={overview}
                 onSelectStock={handleSelectStock}
-                onOpenAiModal={(code) => setAiModalCode(code)}
+                onOpenAiModal={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
                 onRefreshData={handleSyncLive}
               />
             )}
@@ -617,8 +635,8 @@ export default function App() {
             {activeTab === 'long-term' && (
               <LongTermInvestmentView
                 companies={companies}
-                currentUser={currentUser}
-                onOpenPaymentModal={() => setActiveTab('payment')}
+                currentUser={currentUser && isSubscribed ? {...currentUser,membershipTier:"PRO"} : currentUser}
+                onOpenPaymentModal={playMode?undefined:()=>setActiveTab('payment')}
                 onSelectCompany={handleSelectStock}
               />
             )}
@@ -630,13 +648,13 @@ export default function App() {
             {activeTab === 'approvals' && (
               <>
               {plan?.manual && isOwner && <Review />}
-              <SubscriptionApprovalPanel
+              <details className="mt-5 text-slate-300"><summary className="cursor-pointer p-4">Previous approval records and templates</summary><SubscriptionApprovalPanel
                 currentUser={currentUser}
                 onRefreshUser={() => {
                   const refreshed = getCurrentUser();
                   setCurrentUser(refreshed);
                 }}
-              /></>
+              /></details></>
             )}
 
             {activeTab === 'orderbook' && (
@@ -654,7 +672,7 @@ export default function App() {
               <VsaSyndicateTrackerView
                 companies={companies}
                 onSelectStock={handleSelectStock}
-                onOpenAiAnalysis={(code) => setAiModalCode(code)}
+                onOpenAiAnalysis={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
               />
             )}
 
@@ -662,7 +680,7 @@ export default function App() {
               <CompanyScannerView
                 companies={companies}
                 onSelectStock={handleSelectStock}
-                onOpenAiAnalysis={(code) => setAiModalCode(code)}
+                onOpenAiAnalysis={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
               />
             )}
 
@@ -671,7 +689,7 @@ export default function App() {
                 companies={companies}
                 overview={overview}
                 onSelectStock={handleSelectStock}
-                onOpenAiAnalysis={(code) => setAiModalCode(code)}
+                onOpenAiAnalysis={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
               />
             )}
 
@@ -680,7 +698,7 @@ export default function App() {
                 companies={companies}
                 onSelectStock={handleSelectStock}
                 isSubscribed={isSubscribed}
-                onOpenPayment={() => setActiveTab('payment')}
+                onOpenPayment={playMode?()=>setActiveTab("overview"):()=>setActiveTab("payment")}
               />
             )}
           {activeTab === 'master-bullish' && (<MasterBullishScannerView companies={companies} overview={overview} onSelectStock={handleSelectStock} />)}
@@ -700,7 +718,7 @@ export default function App() {
                 companies={companies}
                 onSelectStock={handleSelectStock}
                 isSubscribed={isSubscribed}
-                onOpenPayment={() => setActiveTab('payment')}
+                onOpenPayment={playMode?()=>setActiveTab("overview"):()=>setActiveTab("payment")}
               />
             )}
 
@@ -709,7 +727,7 @@ export default function App() {
                 companies={companies}
                 onSelectStock={handleSelectStock}
                 isSubscribed={isSubscribed}
-                onOpenPayment={() => setActiveTab('payment')}
+                onOpenPayment={playMode?()=>setActiveTab("overview"):()=>setActiveTab("payment")}
               />
             )}
 
@@ -718,7 +736,7 @@ export default function App() {
                 companies={companies}
                 selectedCode={selectedStockCode}
                 onSelectCode={setSelectedStockCode}
-                onOpenAiAnalysis={(code) => setAiModalCode(code)}
+                onOpenAiAnalysis={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
                 onNavigateTab={(tab) => setActiveTab(tab as TabType)}
               />
             )}
@@ -735,7 +753,7 @@ export default function App() {
               <BullishSignalView
                 companies={companies}
                 onSelectStock={handleSelectStock}
-                onOpenAiAnalysis={(code) => setAiModalCode(code)}
+                onOpenAiAnalysis={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
               />
             )}
 
@@ -743,7 +761,7 @@ export default function App() {
               <SwingTradingView
                 companies={companies}
                 onSelectStock={handleSelectStock}
-                onOpenAiAnalysis={(code) => setAiModalCode(code)}
+                onOpenAiAnalysis={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
               />
             )}
 
@@ -751,7 +769,7 @@ export default function App() {
               <IntradayTradingView
                 companies={companies}
                 onSelectStock={handleSelectStock}
-                onOpenAiAnalysis={(code) => setAiModalCode(code)}
+                onOpenAiAnalysis={(code) => isOwner?setAiModalCode(code):showNotification("AI summaries are available to administrators only.","info")}
               />
             )}
 
@@ -767,56 +785,29 @@ export default function App() {
             )}
           </>
         )}
-          </main>
+          </React.Suspense></ViewBoundary></main>
         </div>
       </div>
 
       <div className="w-full px-4 pb-5 sm:px-6 lg:px-8">
         <div className="mx-auto w-full max-w-[1880px]">
-          <DashboardAccountLinks
-            tabs={tabs}
+          {!playMode&&<DashboardAccountLinks
+            tabs={visibleTabs}
             activeTab={activeTab}
             onSelectTab={(tabId) => setActiveTab(tabId)}
             isOwner={isOwner}
-          />
+          />}
         </div>
       </div>
 
       {/* Footer with Administrator Contact Details */}
       <footer className="border-t border-slate-800 bg-slate-950/95 py-6 px-6 text-xs text-slate-400 text-center space-y-3">
-        {/* Administrator Contact Details Bar */}
-        <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-xs text-slate-300">
-          <div className="flex items-center gap-2">
-            <span className="text-slate-400">Application Administrator:</span>
-            <strong className="text-white">Shahanul Islam</strong>
-          </div>
-          <div className="flex items-center gap-1.5 font-mono">
-            <Mail className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="text-slate-400 font-sans">Email:</span>
-            <a
-              href="mailto:shahanul.islam@gmail.com"
-              className="text-cyan-400 hover:text-cyan-300 underline font-semibold transition"
-            >
-              shahanul.islam@gmail.com
-            </a>
-          </div>
-          <div className="flex items-center gap-1.5 font-mono">
-            <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="text-slate-400 font-sans">Contact Detail:</span>
-            <a
-              href="tel:+8801913509446"
-              className="text-emerald-400 hover:text-emerald-300 underline font-semibold transition"
-            >
-              +8801913509446
-            </a>
-          </div>
-        </div>
-
+        <div className="flex flex-wrap justify-center gap-5 text-cyan-300"><a href="/privacy.html">Privacy policy</a><a href="/delete-account.html">Delete account</a><a href="mailto:shahanul.islam@gmail.com">Contact support</a></div>
         <p>
-          <strong className="text-white">DSE Smart Analyst AI (ARINA Pro)</strong> — Research & Decision-Support System for the Dhaka Stock Exchange (DSE), Bangladesh.
+          <strong className="text-white">Arina Stock AI Analysis</strong> — Research & Decision-Support System for the Dhaka Stock Exchange (DSE), Bangladesh.
         </p>
         <p className="text-[11px] text-slate-500 max-w-4xl mx-auto">
-          Official primary data source: <strong>https://www.dse.com.bd/</strong> | Time zone: <strong>Asia/Dhaka (BST)</strong>. Not financial advice. Past performance and scenario targets (+5% / +10%) do not guarantee future returns.
+          Independent research tool. Not affiliated with the Dhaka Stock Exchange. Times are shown in Dhaka time. Estimates can be wrong. No return is guaranteed.
         </p>
       </footer>
 
@@ -834,7 +825,7 @@ export default function App() {
         companies={companies}
       />
 
-      <SettingsModal
+      <SettingsModal owner={isOwner}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         capital={capital}
@@ -863,4 +854,10 @@ export default function App() {
 
     </div>
   );
+}
+
+class ViewBoundary extends React.Component<{children:React.ReactNode},{failed:boolean}>{
+ state={failed:false};
+ static getDerivedStateFromError(){return {failed:true}}
+ render(){return this.state.failed?<section role="alert" className="p-5 rounded-xl text-white bg-slate-900">This tool could not load. You can switch tools or <button className="text-cyan-300 underline" onClick={()=>location.reload()}>reload the app</button>.</section>:this.props.children}
 }

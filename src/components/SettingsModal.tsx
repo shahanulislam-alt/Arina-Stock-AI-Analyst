@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 interface SettingsModalProps {
+  owner?:boolean;
   isOpen: boolean;
   onClose: () => void;
   capital: number;
@@ -22,7 +23,7 @@ interface SettingsModalProps {
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
-  isOpen,
+  owner, isOpen,
   onClose,
   capital,
   setCapital,
@@ -119,11 +120,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono focus:outline-none focus:border-cyan-500"
             />
             <p className="text-[11px] text-slate-400">
-              DSE standard round-trip fee is typically ~0.4% (0.2% on buy + 0.2% on sell + CDBL / AIT fees). All Net R:R values deduct this cost.
+              Use your broker’s round-trip fee to estimate trading costs.
             </p>
           </div>
 
-          {/* Multichannel Notification Delivery */}
+          {owner&&<>
           <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-slate-200 flex items-center gap-1.5">
@@ -178,10 +179,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span className="text-cyan-400 font-mono">shahanul.islam@gmail.com (+8801913509446)</span>
             </div>
           </div>
+          </>}
         </div>
 
         {/* Footer */}
-        <ApiExpenseTracker />
+        {owner&&<ApiExpenseTracker />}
         <div className="flex justify-end pt-3 border-t border-slate-800">
           <button
             onClick={onClose}

@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Arina Stock AI Analysis",
+  "short_name": "Arina Stock",
+  "description": "Explore Dhaka market activity, charts and stock research.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#020617",
+  "background_color": "#020617",
+  "categories": ["finance", "business"],
+  "icons": [
+    {"src": "/icon-192.png","sizes": "192x192","type": "image/png"},
+    {"src": "/icon-512.png","sizes": "512x512","type": "image/png"}
+  ],
+  "shortcuts": [
+    {"name": "Market overview","url": "/#overview"},
+    {"name": "Master scanner","url": "/#master-bullish"},
+    {"name": "MACD signals","url": "/#macd-signals"}
+  ]
+}

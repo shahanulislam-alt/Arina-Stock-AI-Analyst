@@ -1,3 +1,4 @@
+import {playMode} from '../platform.js';
 import React from 'react';
 import {
   TrendingUp,
@@ -155,28 +156,28 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="border-b border-slate-800 bg-slate-950/90 backdrop-blur sticky top-0 z-40">
+    <header className="arina-head border-b border-slate-800 bg-slate-950/90 backdrop-blur z-40">
       {/* Top Ticker and Status Bar */}
-      <div className="px-4 py-2 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between text-xs gap-3">
+      <div className="ticker px-4 py-2 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between text-xs gap-3">
         <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-slate-300">
           <div className="flex items-center gap-1.5 font-semibold">
-            <span className="text-slate-400">BST:</span>
+            <span className="text-slate-400">Dhaka</span>
             <span className="text-white font-mono">{overview.dataTimestampBst}</span>
           </div>
           {overview.marketDate && (
-            <div className="flex items-center gap-1.5">
+            <div className="hidden sm:flex items-center gap-1.5">
               <span className="text-slate-400">Data for:</span>
               <span className="text-white font-mono">{overview.marketDate}</span>
             </div>
           )}
 
           <div className="flex items-center gap-1.5">
-            <span className="text-slate-400">Status:</span>
+            <span className="hidden sm:inline text-slate-400">Status:</span>
             {getStatusBadge(marketStatusIndicator || overview.marketStatus)}
           </div>
 
           {/* Module 1 Visible 60-Second Countdown */}
-          <div className="flex items-center gap-1.5 bg-slate-950 px-2 py-0.5 rounded-md border border-slate-800">
+          <div className="hidden md:flex items-center gap-1.5 bg-slate-950 px-2 py-0.5 rounded-md border border-slate-800">
             <span className="text-slate-400 text-[11px]">Next auto-update in:</span>
             <span className="font-mono font-bold text-cyan-400 text-xs w-6 text-center">
               {isAutoUpdatePaused ? '||' : `${nextUpdateSec}s`}
@@ -241,7 +242,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="relative group shrink-0">
             <div className="absolute -inset-0.5 bg-gradient-to-r from-cyan-500 to-emerald-400 rounded-xl blur-xs opacity-75 group-hover:opacity-100 transition duration-300"></div>
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_zdy8fizdy8fizdy8_5237aa74.jfif"
+              src="/icon-192.png"
               alt="ARINA Stock AI Analysis Logo"
               className="relative w-10 h-10 rounded-xl object-cover border border-cyan-400/50 shadow-md"
             />
@@ -263,14 +264,14 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Action Buttons & Auth Profile */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          {isOwner&&<details className="admin-tools"><summary className="cursor-pointer text-sm rounded-lg bg-slate-800 px-3 py-3 text-white">Admin tools</summary><div className="grid gap-2 p-3 bg-slate-900 border border-slate-700 rounded-xl"><button
             onClick={onSyncLive}
             disabled={isSyncing}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition disabled:opacity-50"
             title="Attempt live sync with official DSE portal"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-cyan-400' : ''}`} />
-            <span className="hidden sm:inline">Sync DSE Feed</span>
+            <span className="inline">Sync DSE Feed</span>
           </button>
 
           <button
@@ -279,7 +280,7 @@ export const Header: React.FC<HeaderProps> = ({
             title="Import manual DSE CSV or XLSX dataset"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Import CSV</span>
+            <span className="inline">Import CSV</span>
           </button>
 
           <button
@@ -315,10 +316,10 @@ export const Header: React.FC<HeaderProps> = ({
             title="Configure DSE trading schedule, sessions and polling frequency"
           >
             <Clock className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Schedule</span>
+            <span className="inline">Schedule</span>
           </button>
 
-          <button
+          </div></details>}<button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
             title="Risk, position sizing and adapter settings"
@@ -341,21 +342,21 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-cyan-800/60 hover:border-cyan-500/80 text-xs font-semibold shadow-xs transition"
             title={language === 'en' ? 'বাংলা ভাষায় পরিবর্তন করুন (Switch to Bangla)' : 'Switch to English (ইংরেজি করুন)'}
           >
-            <Globe className="w-3.5 h-3.5 text-cyan-400" />
+            <Globe className="hidden sm:block w-3.5 h-3.5 text-cyan-400" />
             <span className="font-mono text-[11px] font-bold tracking-wide">
-              {language === 'en' ? 'EN | বাং' : 'বাং | EN'}
+              {language === 'en' ? 'বাংলা' : 'EN'}
             </span>
           </button>
 
-          {onOpenPayment && (
+          {!playMode && onOpenPayment && (
             <button
               onClick={onOpenPayment}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow-md transition"
               title="Membership"
             >
               <Crown className="w-3.5 h-3.5 fill-slate-950" />
-              <span className="hidden md:inline">Pricing & Plans</span>
-              <span className="md:hidden">Plans</span>
+              <span className="hidden md:inline">Membership</span>
+              <span className="md:hidden">Membership</span>
             </button>
           )}
 
@@ -431,7 +432,7 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <LogIn className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span className="hidden sm:inline">Sign In / Register</span>
-                <span className="sm:hidden">Sign In</span>
+                <span className="sm:hidden">{language==='bn'?'লগইন':'Sign in'}</span>
               </button>
             </div>
           )}

@@ -1,3 +1,4 @@
+import {playMode} from '../platform.js';
 import React, { useState } from 'react';
 import {
   X,
@@ -243,7 +244,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md max-h-[92dvh] shadow-2xl overflow-y-auto flex flex-col">
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -359,7 +360,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <input
                     type="email"
                     name="terminal-sign-in-email"
-                    autoComplete="off"
+                    autoComplete="username"
                     value={signInEmail}
                     onChange={(e) => setSignInEmail(e.target.value)}
                     placeholder="name@example.com"
@@ -375,25 +376,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <Lock className="w-3.5 h-3.5 text-cyan-400" />
                     Password
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResetEmail(signInEmail || 'shahanul.islam@gmail.com');
-                      setMode('forgot_request');
-                      setErrorMsg(null);
-                      setSuccessMsg(null);
-                      setResetGenerated(false);
-                    }}
-                    className="text-[11px] text-cyan-400 hover:text-cyan-300 hover:underline transition"
-                  >
-                    Forgot Password?
-                  </button>
+                  <a className="text-xs text-cyan-300" href="mailto:shahanul.islam@gmail.com?subject=Arina%20sign-in%20help">Sign-in help</a>
                 </div>
                 <div className="relative">
                   <input
                     type={showSignInPassword ? 'text' : 'password'}
                     name="terminal-sign-in-password"
-                    autoComplete="off"
+                    autoComplete="current-password"
                     value={signInPassword}
                     onChange={(e) => setSignInPassword(e.target.value)}
                     placeholder="Enter your password"
@@ -451,7 +440,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <Shield className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-white block font-semibold">Free account</strong>
-                  Sign up to view the market overview. Submit your receipt under Membership for paid access after owner approval.
+                  Sign up to view the market overview. {!playMode&&'Submit your receipt under Membership for paid access after owner approval.'}
                 </div>
               </div>
 
@@ -494,7 +483,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div className="relative">
                   <input
                     type={showSignUpPassword ? 'text' : 'password'}
-                    value={signUpPassword}
+                    autoComplete="new-password" value={signUpPassword}
                     onChange={(e) => setSignUpPassword(e.target.value)}
                     placeholder="10–128 characters"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3.5 pr-10 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition"
@@ -518,7 +507,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div className="relative">
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
-                    value={signUpConfirmPassword}
+                    autoComplete="new-password" value={signUpConfirmPassword}
                     onChange={(e) => setSignUpConfirmPassword(e.target.value)}
                     placeholder="Re-enter identical password"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3.5 pr-10 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition"

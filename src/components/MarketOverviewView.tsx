@@ -44,7 +44,7 @@ export const MarketOverviewView: React.FC<MarketOverviewViewProps> = ({
       {/* Official DSE Front Dashboard Statistics Panel matching user design attachment */}
       <MarketStatisticsPanel overview={overview} />
       {/* Market Open Live Observation Banner */}
-      {overview.marketStatus === 'OPEN' && (
+      {overview.marketStatus === 'OPEN' && overview.freshnessStatus==='LIVE' && overview.dataSource!=='SEED_BENCHMARK' && (
         <div className="bg-emerald-950/40 border border-emerald-800/80 rounded-xl p-3.5 flex items-start gap-3 text-xs text-emerald-200">
           <div className="relative flex items-center justify-center mt-1 shrink-0">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
@@ -62,19 +62,6 @@ export const MarketOverviewView: React.FC<MarketOverviewViewProps> = ({
             </div>
             <p className="text-emerald-200/80">
               Live quotes synchronized from the official Dhaka Stock Exchange portal. Candlestick prices, RSI momentum, moving average breakouts, 100-point bullish scoring, and intraday trigger setups are actively updating.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Transparency / Stale Data Banner if benchmark fallback */}
-      {overview.dataSource === 'SEED_BENCHMARK' && overview.marketStatus !== 'OPEN' && (
-        <div className="bg-amber-950/40 border border-amber-800/80 rounded-xl p-3.5 flex items-start gap-3 text-xs text-amber-200">
-          <AlertCircle className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
-          <div className="space-y-1">
-            <span className="font-semibold text-amber-300">Data Integrity Notice: Connected to DSE Benchmark Historical Feed</span>
-            <p className="text-amber-200/80">
-              Trading session closed. You can sync live DSE feed or import verified official DSE daily quotes via the <strong>Import CSV</strong> button anytime.
             </p>
           </div>
         </div>
@@ -109,7 +96,7 @@ export const MarketOverviewView: React.FC<MarketOverviewViewProps> = ({
           <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
             <span className="font-semibold text-slate-300">Candlestick Terminal</span>
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-mono">
-              StockNow Format
+              Candlesticks
             </span>
           </div>
           <div>

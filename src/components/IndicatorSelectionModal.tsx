@@ -82,7 +82,7 @@ export const IndicatorSelectionModal: React.FC<IndicatorSelectionModalProps> = (
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                Official StockNow & TradingView technical indicator library for DSE
+                Technical indicators for DSE
               </p>
             </div>
           </div>

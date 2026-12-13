@@ -50,3 +50,68 @@
 .custom-sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(6, 182, 212, 0.8);
 }
+
+:root{color-scheme:dark;background:#020617}
+:focus-visible{outline:3px solid #22d3ee;outline-offset:3px}
+button,a,input,select{touch-action:manipulation}
+button:enabled{cursor:pointer}
+.arina-bar,.arina-nav button{display:flex;align-items:center}
+.arina-bar{gap:6px;padding:5px;border:1px solid #26364c;border-radius:16px;background:#0f192b;color:#d4dfee}
+.arina-nav button{min-height:46px;min-width:46px;border-radius:10px}
+.arina-nav svg{flex-shrink:0}
+.arina-bar button,.pin,.toolpicker button[aria-pressed],.toolpicker button[aria-label=Close]{justify-content:center}
+.arina-bar button,.pin{gap:7px;font-size:13px;padding:6px 12px;font-weight:600}
+.arina-bar button{flex:1;min-width:0}
+.arina-bar button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.arina-nav button:hover,.arina-nav [aria-current=page]{background:#123449;color:#90f4ff}
+.arina-nav .tools{background:#67e8f9;color:#062330;flex:none}
+.arina-nav [aria-pressed=true],.pin{color:#fcd34d}
+.toolpicker{margin:auto;background:#0f172a;color:#ecf4ff;width:min(790px,96vw);max-height:90dvh;overscroll-behavior:contain;border-radius:20px;border:1px solid #334155}
+.toolpicker::backdrop{background:#020617cd}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:1100px){.arina-bar button:nth-child(n+5):not(.tools){display:none}}
+@media(max-width:760px){
+ .arina-bar button:nth-child(n+4):not(.tools){display:none}
+ .arina-bar{position:fixed;bottom:0;left:0;right:0;border-radius:16px 16px 0 0;z-index:39;padding-bottom:calc(6px + env(safe-area-inset-bottom));box-shadow:0 -6px 22px #02061780}
+ .arina-bar button,.arina-bar .tools{flex:1;flex-direction:column;gap:4px;font-size:12px;padding:5px 3px;min-height:54px}
+ .arina-bar svg{width:19px;height:19px}
+ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+ header.arina-head{position:static;padding-top:env(safe-area-inset-top)}
+ .arina-head>div:first-child{gap:6px;padding:8px 12px}
+ .arina-head>div:first-child>div{gap:7px;flex-wrap:wrap;font-size:11px}
+ .arina-head>div:nth-child(2){gap:8px;padding:10px 12px}
+ .arina-head>div:nth-child(2)>div:last-child{gap:6px}
+ .arina-head button, main button{min-height:44px;min-width:44px}
+ .arina-head>div:nth-child(2)>div:first-child img{width:32px;height:32px}
+ .arina-head h1{font-size:16px}
+ .arina-head button[title="Membership"]{display:none}
+ .arina-head>div:nth-child(2)>div:first-child p{letter-spacing:.06em}
+ main :is(input,select,textarea),dialog input,form input{font-size:16px;min-height:44px}
+ main :is(h1,h2,h3,h4,p,label,button){overflow-wrap:anywhere;white-space:normal}
+ main .flex:not(table *){min-width:0}
+ main .flex.justify-between{flex-wrap:wrap;row-gap:8px}
+ main [class*="text-[9px]"],main [class*="text-[10px]"]{font-size:11px;line-height:1.45}
+ main .p-6,main .p-8{padding:14px}
+ main table{font-size:12px}
+ main{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+ footer,.arina-head{overflow-wrap:anywhere}
+ footer>div>div{flex-wrap:wrap;justify-content:center}
+ .toolpicker{max-height:94dvh}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+.admin-tools{position:relative;z-index:41}
+.admin-tools>div{position:absolute;top:100%;left:0;width:fit-content;min-width:210px;box-shadow:0 12px 28px #0006}
+.admin-tools button{white-space:nowrap}
+main select,main input{max-width:100%;min-width:0}
+main select{text-overflow:ellipsis}
+@media(max-width:760px){
+ .arina-head .ticker>div:last-child{display:none}
+ .arina-head .ticker>div:first-child{justify-content:space-between;width:100%}
+ .arina-head .ticker>div:first-child>div:first-child{white-space:normal;flex-wrap:wrap}
+ .arina-head>div:nth-child(2)>div:last-child{width:100%;justify-content:space-between}
+ .admin-tools>div{max-height:55dvh;overflow:auto}
+ main select{width:100%}
+ main[data-view=technical] button span{overflow-wrap:normal}
+ main[data-view=technical] button svg{flex-shrink:0}
+ .arina-head img{display:block}
+}

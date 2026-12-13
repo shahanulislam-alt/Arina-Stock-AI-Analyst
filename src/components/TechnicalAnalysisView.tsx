@@ -145,8 +145,8 @@ export const TechnicalAnalysisView: React.FC<TechnicalAnalysisViewProps> = ({
 
       {/* Top Header & Stock Selector */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <select
+        <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
+          <select aria-label="Choose stock"
             value={stock.tradingCode}
             onChange={(e) => onSelectCode(e.target.value)}
             className="px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white font-bold text-sm focus:outline-none focus:border-cyan-500"
@@ -166,7 +166,7 @@ export const TechnicalAnalysisView: React.FC<TechnicalAnalysisViewProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch gap-2 w-full xl:w-auto">
           {/* Custom RSI Threshold Alerts Trigger Button */}
           <button
             onClick={() => handleOpenAlertForStock(stock.tradingCode)}
@@ -198,10 +198,10 @@ export const TechnicalAnalysisView: React.FC<TechnicalAnalysisViewProps> = ({
             <button
               onClick={() => onNavigateTab('candlestick')}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-700/60 text-xs font-semibold shadow transition"
-              title="Open full interactive StockNow Candlestick Terminal"
+              title="Open full interactive Candlestick chart"
             >
               <BarChart2 className="w-3.5 h-3.5 text-indigo-400" />
-              <span>StockNow Candlestick Terminal</span>
+              <span>Candlestick chart</span>
             </button>
           )}
 
@@ -210,7 +210,7 @@ export const TechnicalAnalysisView: React.FC<TechnicalAnalysisViewProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-xs font-semibold shadow transition"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Generate AI Synthesis</span>
+            <span>AI summary</span>
           </button>
         </div>
       </div>

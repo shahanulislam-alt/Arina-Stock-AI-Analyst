@@ -464,22 +464,14 @@ export const SubscriptionApprovalPanel: React.FC<SubscriptionApprovalPanelProps>
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              User Sign-Up & Subscription Approval Desk
+              Previous approval records
             </h1>
             <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
-              When anyone wants to sign up for your apps, their request arrives here and triggers an authorization email to <strong className="text-cyan-300 font-mono">{ADMIN_EMAIL}</strong>. You can approve or decline each request, customize templates with <strong className="text-indigo-300">{'{{userName}}'}</strong>, <strong className="text-indigo-300">{'{{status}}'}</strong>, and <strong className="text-indigo-300">{'{{adminNotes}}'}</strong>, and <strong className="text-amber-300">unapprove at any time</strong>.
+              This section contains earlier requests. Use Membership requests above to review current receipts. Free registration needs no approval.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={handleCreateTestSignUp}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-md transition"
-              title="Submit a test sign-up request to verify the authorization email sent to admin@arinaplatform.com"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Test Sign-Up</span>
-            </button>
             <button
               onClick={reloadRequests}
               disabled={isRefreshing}

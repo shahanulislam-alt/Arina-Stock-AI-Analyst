@@ -120,12 +120,12 @@ export const MarketStatisticsPanel: React.FC<MarketStatisticsPanelProps> = ({
       {/* TOP ROW: BRANDING (Left) + STREAMLINED HEADER DATA (Right) */}
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 pb-6 border-b border-slate-800/80">
         {/* BRANDING: Official Logo + "ARINA" + "STOCK AI ANALYSIS" */}
-        <div className="flex items-center gap-4">
+        <div className="hidden lg:flex items-center gap-4">
           <div className="relative group shrink-0">
             {/* Subtle glowing halo */}
             <div className="absolute -inset-1 bg-gradient-to-r from-cyan-500 via-teal-400 to-emerald-400 rounded-2xl blur-md opacity-60 group-hover:opacity-90 transition duration-500 animate-pulse"></div>
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_zdy8fizdy8fizdy8_5237aa74.jfif"
+              src="/icon-192.png"
               alt="ARINA Stock AI Analysis Logo"
               className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-cyan-400/50 shadow-[0_0_20px_rgba(6,182,212,0.4)]"
             />
@@ -150,7 +150,7 @@ export const MarketStatisticsPanel: React.FC<MarketStatisticsPanelProps> = ({
         </div>
 
         {/* STREAMLINED HEADER DATA ROW: DSEi, Index Changes, and TOTAL SESSION VALUE */}
-        <div className="flex flex-wrap items-center gap-6 sm:gap-8 lg:gap-10">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-8 lg:gap-10">
           {/* DSEi Benchmark */}
           <div className="flex flex-col">
             <span className="text-xs font-bold font-mono uppercase tracking-wider text-white">
@@ -163,7 +163,7 @@ export const MarketStatisticsPanel: React.FC<MarketStatisticsPanelProps> = ({
           </div>
 
           {/* Secondary Indices (DS30 & DSES) */}
-          <div className="flex items-center gap-6 sm:border-l sm:border-slate-800/80 sm:pl-6">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-6 sm:border-l sm:border-slate-800/80 sm:pl-6">
             <div className="flex flex-col">
               <span className="text-xs font-bold font-mono uppercase tracking-wider text-slate-400">
                 DS30

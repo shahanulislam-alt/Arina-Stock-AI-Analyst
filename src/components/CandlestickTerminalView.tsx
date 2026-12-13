@@ -514,7 +514,7 @@ export const CandlestickTerminalView: React.FC<CandlestickTerminalViewProps> = (
           <div className="px-4 py-2 text-xs border-b border-slate-800/80 bg-[#161a25]/60 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-black text-white text-sm">
-                {selectedSymbol} - StockNow · {timeframe}
+                {selectedSymbol} · {timeframe}
               </span>
               <span className="text-slate-400 font-mono text-[11px]">
                 O <strong className="text-white">{activeCandle.open.toFixed(1)}</strong>{' '}

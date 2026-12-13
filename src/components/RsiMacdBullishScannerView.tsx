@@ -472,7 +472,7 @@ export const RsiMacdBullishScannerView: React.FC<RsiMacdBullishScannerViewProps>
                 }}
                 className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition flex items-center gap-1.5"
               >
-                <span>Open in StockNow Chart & Terminal</span>
+                <span>Open candlestick chart</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
               <button
