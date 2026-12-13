@@ -1,3 +1,7 @@
+# Subscriber accounts
+
+Use Sign In / Register → Sign Up for a free account. The Worker handles signup, login, session refresh and logout through /api/member. The latest login replaces the previous session. Email addresses are unverified. Review the payer independently before approving a receipt. Account-linked orders follow the subscriber across logins. Existing guest pass codes are separate. Password recovery is unavailable. Use payments.sql for new databases. For a previously created passes table without accountId, add that TEXT column before creating the account_orders index.
+
 # Manual business payments
 
 For manual review set CHECKOUT_MODE to manual, CHECKOUT_ORIGIN to the exact HTTPS origin and BKASH_BUSINESS_NUMBER to the approved public business payment number. Leave unset until approved. Bind an isolated D1 database as PAYMENTS and apply payments.sql. Keep existing administrator secrets configured. No PGW credentials are required in this mode. Test with a private preview first.

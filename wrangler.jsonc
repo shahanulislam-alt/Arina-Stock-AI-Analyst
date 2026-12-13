@@ -33,8 +33,11 @@
     }
   ],
 
+  "d1_databases": [{"binding":"PAYMENTS","database_name":"arina-stock-memberships","database_id":"a134b324-e63b-49cd-83b2-783de3228a99"}],
   // Non-secret settings. Secrets (API keys, SMTP password...) are set with `wrangler secret put`.
   "vars": {
+    "CHECKOUT_MODE":"manual",
+    "CHECKOUT_ORIGIN":"https://arinaplatform.com",
     "NODE_ENV": "production"
   },
 

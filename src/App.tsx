@@ -46,7 +46,7 @@ import { AiAnalysisModal } from './components/AiAnalysisModal.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { DseCompanyData, MarketOverviewData } from './types/dse.js';
 import { UserProfile } from './types/auth.js';
-import { getCurrentUser, clearCurrentUser, saveCurrentUser } from './utils/authStorage.js';
+import { getCurrentUser, clearCurrentUser } from './utils/authStorage.js';
 import { buildMarketOverview, buildSeedDatabase } from './data/dseSeedData.js';
 import { ShieldAlert } from 'lucide-react';
 
@@ -370,7 +370,22 @@ export default function App() {
     showNotification('CSV export downloaded.');
   };
 
-  const handleLogOut = () => {
+  useEffect(()=>{
+ if(currentUser)return;
+ let active=true;
+ fetch('/api/member/session',{cache:'no-store'}).then(r=>r.json()).then(data=>{
+ if(active&&data.success&&data.user&&!isOwnerEmail(data.user.email))setCurrentUser(data.user);
+ }).catch(()=>{});
+ return ()=>{active=false};
+ },[currentUser?.email]);
+ const handleLogOut = async () => {
+ try{
+ if(!isOwnerEmail(currentUser?.email)){
+ const r=await fetch('/api/member/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+ if(!r.ok)throw Error();
+ }
+ }catch{showNotification('Sign out failed. Please retry.','error');return;}
+
     lockAdminApi();
     clearCurrentUser();
     setCurrentUser(null);
@@ -379,6 +394,7 @@ export default function App() {
 
   const handleAuthSuccess = (user: UserProfile, message: string) => {
     setCurrentUser(user);
+    if(!isOwnerEmail(user.email))setActiveTab("payment");
     showNotification(message, 'success');
   };
 
@@ -402,16 +418,15 @@ export default function App() {
 
   // Browser membership fields alone must not unlock the subscriber interface.
   // This is a UI guard only; paid APIs remain admin-only until subscriber sessions exist.
-  const [verifiedEntitlement,setVerifiedEntitlement]=useState<{email:string;expiresAt:string}|null>(null);
-  const plan=usePlan();
-  const isSubscribed=isOwner||Boolean(plan?.live && plan.expires>Date.now())||Boolean(currentUser&&verifiedEntitlement?.email===currentUser.email&&Date.parse(verifiedEntitlement.expiresAt)>Date.now());
+  const plan=usePlan(currentUser?.id);
+  const isSubscribed=isOwner||Boolean(plan?.live && (!plan.accountId||plan.accountId===currentUser?.id)&&plan.expires>Date.now());
 
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
 
   // Poll server for pending subscription requests if owner, or check approval status if logged in user
   useEffect(() => {
     let cancelled=false;
-    setVerifiedEntitlement(null);
+
     const checkSubscriptions = async () => {
       // 1. If owner, check pending requests count for badge
       if (isOwner) {
@@ -427,34 +442,6 @@ export default function App() {
         }
       }
 
-      // 2. If logged in subscriber, check if owner approved access
-      if (currentUser && currentUser.email && !isOwner) {
-        try {
-          const res = await fetch(`/api/subscription/status?email=${encodeURIComponent(currentUser.email)}`,{cache:'no-store',credentials:'same-origin'});
-          const data = await res.json();
-          if(cancelled)return;
-          if (res.ok && data.success && data.isApproved===true && data.isSubscribed===true && data.status === 'ACTIVE' && Date.parse(data.expiresAt)>Date.now()) {
-            setVerifiedEntitlement({email:currentUser.email,expiresAt:data.expiresAt});
-            if (currentUser.membershipTier !== data.tier || currentUser.membership?.status !== 'ACTIVE') {
-              const updatedUser: UserProfile = {
-                ...currentUser,
-                membershipTier: data.tier,
-                membership: {
-                  tier: data.tier,
-                  planName: data.planName || 'Terminal Pro',
-                  status: 'ACTIVE',
-                  expiresAt: data.expiresAt || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
-                },
-              };
-              saveCurrentUser(updatedUser, true);
-              setCurrentUser(updatedUser);
-              showNotification('Subscription approval confirmed. Research interface unlocked; paid AI remains administrator-only during testing.', 'success');
-            }
-          } else setVerifiedEntitlement(null);
-        } catch (e) {
-          if(!cancelled)setVerifiedEntitlement(null);
-        }
-      }
     };
 
     checkSubscriptions();
@@ -511,7 +498,7 @@ export default function App() {
       {/* Platform Header */}
       <Header
         overview={overview}
-        user={currentUser}
+        user={currentUser && !isOwner && isSubscribed ? {...currentUser,membershipTier:"PRO"} : currentUser}
         onOpenAuth={() => setIsAuthModalOpen(true)}
         onLogOut={handleLogOut}
         onSyncLive={handleSyncLive}
@@ -539,7 +526,7 @@ export default function App() {
         <MarketLeaderboard
           overview={overview}
           companies={companies}
-          user={currentUser}
+          user={currentUser && !isOwner && isSubscribed ? {...currentUser,membershipTier:"PRO"} : currentUser}
           onSelectStock={handleSelectStock}
         />
       )}
@@ -859,7 +846,6 @@ export default function App() {
       />
 
       <AuthModal
-        onMembership={()=>{setIsAuthModalOpen(false);setActiveTab("payment");}}
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}

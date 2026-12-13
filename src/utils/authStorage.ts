@@ -172,18 +172,19 @@ export async function authenticateUser(
     }catch{return {success:false,error:'Administrator sign-in requires a connection to the server.'};}
   }
 
-  return {success:false,error:'Subscriber login is paused until secure server-side accounts are available.'};
+  return memberRequest('login',{email:cleanEmail,password:pass,remember:rememberMe});
 }
 
-/**
- * Registers a new user:
- * 1. Dispatches sign-up request to server backend (/api/auth/register-request)
- * 2. Backend adds request to Approval Desk and emails admin@arinaplatform.com
- * 3. User is stored with pending status (isApproved: false)
- * 4. User CANNOT log in until admin approves
- */
-export async function registerNewUser(_name:string,_email:string,_pass:string):Promise<{success:boolean;user?:UserProfile;pendingApproval?:boolean;error?:string;message?:string}>{
- return {success:false,error:'Registration is temporarily unavailable during security maintenance. Do not submit a payment.'};
+async function memberRequest(action:string,body:object):Promise<{success:boolean;user?:UserProfile;error?:string;pendingApproval?:boolean}>{
+ try{
+ const response=await fetch('/api/member/'+action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const data=await response.json();
+ if(response.ok&&data.success&&data.user&&!isOwnerEmail(data.user.email))return {success:true,user:data.user};
+ return {success:false,error:data.error||'Account service unavailable. Please try again later.'};
+ }catch{return {success:false,error:'Could not reach the account service. Check your connection and retry.'}}
+}
+export function registerNewUser(name:string,email:string,password:string){
+ return memberRequest('signup',{name,email,password});
 }
 export function checkUserExists(email:string):boolean{return isOwnerEmail(email);}
 export function resetUserPassword(_email:string,_newPassword:string):{success:boolean;error?:string}{

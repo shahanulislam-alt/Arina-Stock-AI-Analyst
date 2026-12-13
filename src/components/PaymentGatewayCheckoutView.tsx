@@ -2,6 +2,7 @@ import { plans } from "../membershipPlans.js";
 import React, { useState, useEffect } from "react";
 export type Plan = {
   enabled: boolean;
+  accountId?: string;
   manual?: boolean;
   receiptsOnly?: boolean;
   trialDays?: number;
@@ -24,7 +25,7 @@ export async function paymentSession(action: string, body: object = {}) {
   if (!res.ok) throw Error();
   return res.json();
 }
-export function usePlan() {
+export function usePlan(accountId?: string) {
   const [plan, set] = useState<Plan>();
   useEffect(() => {
     let stopped = false,
@@ -46,12 +47,13 @@ export function usePlan() {
           location.search.includes("checkout=") ? 10000 : 60000,
         );
     }
+    set(undefined);
     refresh();
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [accountId]);
   return plan;
 }
 export function PaymentGatewayCheckoutView({
@@ -84,7 +86,7 @@ export function PaymentGatewayCheckoutView({
         action,
         Object.fromEntries(new FormData(e.currentTarget)),
       );
-      if (action === "start") setNext(result);
+      if (action === "start" && !result.linked) setNext(result);
       else location.assign("/?checkout=status");
     } catch {
       setError(
@@ -239,7 +241,7 @@ export function PaymentGatewayCheckoutView({
                   className="space-y-3"
                   onSubmit={(e) => submit(e, "start")}
                 >
-                  {p.manual && (
+                  {p.manual && !p.accountId && (
                     <>
                       <label>
                         Full name
@@ -336,11 +338,11 @@ export function PaymentGatewayCheckoutView({
                       ? "Request trial access"
                       : p.receiptsOnly
                         ? "Submit to Admin for Approval"
-                        : "Sign up and prepare payment"}
+                        : "Prepare payment"}
                   </button>
                 </form>
               )}
-              {p.order ? (
+              {p.accountId ? null : p.order ? (
                 <button
                   className="underline"
                   onClick={async () => {
