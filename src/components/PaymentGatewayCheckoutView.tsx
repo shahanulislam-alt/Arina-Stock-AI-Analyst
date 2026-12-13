@@ -484,34 +484,38 @@ function MemberCard({ member: m, onRemove }: {
         </span>
       </div>
       <p className="text-cyan-200">{m.email}</p>
-      <p className="my-2">
+      <div className="my-2 flex flex-wrap items-center justify-between gap-2">
+      <p className="min-w-0">
         {m.amount ? `৳${m.amount} · ${m.months} month${m.months === 1 ? "" : "s"}` : `Trial · ${m.months} days`}
         {" · "}{m.linked ? "Registered account" : "Private pass"}
       </p>
-      <p>Approved · {m.reviewedAt ? dhakaTime.format(m.reviewedAt) : "Unknown"}</p>
-      <p>{m.active ? "Expires" : "Expired"} · {dhakaTime.format(m.expires)}</p>
-      <p className="mt-2 text-slate-400">Reference {m.reference}</p>
-      {!m.active && onRemove && (
+      {onRemove && (
         <button
           type="button"
-          className="mt-3 min-h-11 rounded-lg border border-rose-400 px-4 text-rose-200 disabled:opacity-50"
+          className="ml-auto min-h-11 rounded-lg bg-rose-700 px-3 font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
           disabled={busy}
           onClick={async () => {
-            if (!confirm(`Remove the expired membership for ${m.name} (${m.reference}) from this list? The account and payment history will be kept.`)) return;
+            if (!confirm(m.active
+              ? `End the subscription for ${m.name} (${m.email}, ${m.reference}) now instead of ${dhakaTime.format(m.expires)} Dhaka time? This ends paid access without a refund. The account and receipt will be kept.`
+              : `Remove the expired membership for ${m.name} (${m.reference}) from this list? The account and payment history will be kept.`)) return;
             setBusy(true);
             setError("");
             try {
               await onRemove();
             } catch {
-              setError("Could not remove this membership. Refresh and check your admin session.");
+              setError("Could not update this membership. Refresh and check your admin session.");
             } finally {
               setBusy(false);
             }
           }}
         >
-          {busy ? "Removing…" : "Remove expired subscription"}
+          {busy ? "Updating…" : m.active ? "End subscription" : "Remove expired subscription"}
         </button>
       )}
+      </div>
+      <p>Approved · {m.reviewedAt ? dhakaTime.format(m.reviewedAt) : "Unknown"}</p>
+      <p>{m.active ? "Expires" : "Expired"} · {dhakaTime.format(m.expires)}</p>
+      <p className="mt-2 text-slate-400">Reference {m.reference}</p>
       {error && <p role="alert" className="mt-2 text-amber-200">{error}</p>}
     </article>
   );
@@ -616,10 +620,15 @@ export function Review() {
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
-          <p className="text-sm text-slate-300">Memberships leave the active list automatically at expiry. You can then remove them from the expired list.</p>
+          <p className="text-sm text-slate-300">Memberships expire automatically. End subscription stops access early and keeps the payment record.</p>
           <h4>Active memberships · {activeMembers.length}</h4>
           <div className="grid gap-3 lg:grid-cols-2">
-            {activeMembers.map(m => <MemberCard key={m.reference} member={m} />)}
+            {activeMembers.map(m => (
+              <MemberCard key={m.reference} member={m} onRemove={async () => {
+                await paymentSession("end", { reference: m.reference, expires: m.expires });
+                await load();
+              }} />
+            ))}
           </div>
           {!visible.length && <p>{search ? "No matching memberships." : "No approved memberships yet."}</p>}
           {expired.length > 0 && (

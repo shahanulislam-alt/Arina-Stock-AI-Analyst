@@ -260,13 +260,29 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         .run();
       return reply({}, r.meta.changes ? 200 : 409);
     }
-    if (manual && ["queue", "approve", "reject", "archive"].includes(action)) {
+    if (manual && ["queue", "approve", "reject", "archive", "end"].includes(action)) {
       const admin = verifyAdminSession(
         readAdminCookie(req.headers.get("cookie") || undefined),
         c.ADMIN_API_TOKEN,
         c.ADMIN_LOGIN_PASSWORD,
       );
       if (!admin) return reply({}, 403);
+      if (action === "end") {
+        if (typeof body.reference !== "string" || !/^[A-F0-9]{10}$/.test(body.reference) ||
+            !Number.isSafeInteger(body.expires))
+          return reply({}, 400);
+        const now = Date.now();
+        // Keep approved status for accounting and receipt uniqueness. Match the
+        // exact term shown in the confirmation so a stale card cannot end a renewal.
+        const result = await db!
+          .prepare(
+            `UPDATE passes SET expires=?
+             WHERE reference=? AND state='approved' AND expires=? AND expires>?`,
+          )
+          .bind(now, body.reference, Number(body.expires), now)
+          .run();
+        return reply({}, result.meta.changes ? 200 : 409);
+      }
       if (action === "archive") {
         if (typeof body.reference !== "string" || !/^[A-F0-9]{10}$/.test(body.reference))
           return reply({}, 400);
@@ -306,11 +322,12 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         const members = await db!
           .prepare(
             `SELECT reference,name,email,amount,months,reviewedAt,expires,
-                    accountId IS NOT NULL AS linked, expires>unixepoch()*1000 AS active
+                    accountId IS NOT NULL AS linked, expires>? AS active
              FROM passes WHERE state='approved'
              AND NOT EXISTS (SELECT 1 FROM archived_passes a WHERE a.pass_id=passes.id)
              ORDER BY active DESC, reviewedAt DESC, reference`,
           )
+          .bind(now)
           .all();
         const pending = await db!
           .prepare(

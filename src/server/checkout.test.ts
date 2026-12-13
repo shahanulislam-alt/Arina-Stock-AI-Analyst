@@ -136,6 +136,7 @@ test("manual receipts require admin review and cannot activate two passes", asyn
         return {
           bind(...args: string[]) {
             return {
+              all: () => ({ results: q.all(...args) }),
               first: () => q.get(...args),
               run: () => ({ meta: q.run(...args) }),
             };

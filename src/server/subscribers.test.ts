@@ -22,6 +22,7 @@ test("subscriber signup, membership approval, logout and sign-in on another devi
         return {
           bind(...a: string[]) {
             return {
+              all: () => ({ results: q.all(...a) }),
               first: () => q.get(...a),
               run: () => ({ meta: q.run(...a) }),
             };
@@ -136,7 +137,14 @@ test("subscriber signup, membership approval, logout and sign-in on another devi
   const archive = (session: string) =>
     call("checkout/archive", session, { reference: row.reference });
   assert.equal((await archive(owner)).status, 409);
-  db.prepare("UPDATE passes SET expires=? WHERE reference=?").run(Date.now()-1000, row.reference);
+  const end = (session: string, expires = metrics.members[0].expires) =>
+    call("checkout/end", session, { reference: row.reference, expires });
+  assert.equal((await end(cookie(login))).status, 403);
+  assert.equal((await end(owner, metrics.members[0].expires + 1)).status, 409);
+  assert.ok((await status(cookie(login))) > Date.now());
+  assert.equal((await end(owner)).status, 200);
+  assert.ok((await status(cookie(login))) <= Date.now());
+  assert.equal((await end(owner)).status, 409);
   const expired = await (await call("checkout/queue", owner, {})).json();
   assert.equal(expired.summary.active, 0);
   assert.equal(expired.members[0].active, 0);
