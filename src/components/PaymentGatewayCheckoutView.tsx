@@ -2,7 +2,9 @@ import { plans } from "../membershipPlans.js";
 import React, { useState, useEffect } from "react";
 export type Plan = {
   enabled: boolean;
+  accountId?: string;
   manual?: boolean;
+  receiptsOnly?: boolean;
   trialDays?: number;
   trialOrder?: boolean;
   merchant?: string;
@@ -23,7 +25,7 @@ export async function paymentSession(action: string, body: object = {}) {
   if (!res.ok) throw Error();
   return res.json();
 }
-export function usePlan() {
+export function usePlan(accountId?: string) {
   const [plan, set] = useState<Plan>();
   useEffect(() => {
     let stopped = false,
@@ -45,12 +47,13 @@ export function usePlan() {
           location.search.includes("checkout=") ? 10000 : 60000,
         );
     }
+    set(undefined);
     refresh();
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [accountId]);
   return plan;
 }
 export function PaymentGatewayCheckoutView({
@@ -83,7 +86,7 @@ export function PaymentGatewayCheckoutView({
         action,
         Object.fromEntries(new FormData(e.currentTarget)),
       );
-      if (action === "start") setNext(result);
+      if (action === "start" && !result.linked) setNext(result);
       else location.assign("/?checkout=status");
     } catch {
       setError(
@@ -99,6 +102,16 @@ export function PaymentGatewayCheckoutView({
       <h2 className="text-xl font-bold text-cyan-300">
         Arina research membership
       </h2>
+      <aside className="rounded-lg border border-pink-400/30 p-3 text-sm">
+        bKash payment support ·{" "}
+        <a
+          className="font-semibold text-pink-300 underline"
+          href="tel:+8801913509446"
+        >
+          +8801913509446
+        </a>
+        <p>For enquiries only. Do not send money to this number.</p>
+      </aside>
       {!p ? (
         "Checking availability…"
       ) : !p.enabled ? (
@@ -122,6 +135,12 @@ export function PaymentGatewayCheckoutView({
           )}
           {next ? (
             <div className="space-y-4">
+              {p.receiptsOnly && (
+                <p role="status" className="text-emerald-300">
+                  Transaction ID submitted to the Approval Desk. Your request is
+                  pending review.
+                </p>
+              )}
               <p>
                 Save your private access code now. You need it to restore your
                 pass on another device. Keep it secret.
@@ -132,7 +151,7 @@ export function PaymentGatewayCheckoutView({
                 href={next.url}
                 rel="noreferrer"
               >
-                {p.trialDays
+                {p.trialDays || p.receiptsOnly
                   ? "I saved my code · View request"
                   : p.manual
                     ? "I saved my code · Show payment details"
@@ -172,6 +191,8 @@ export function PaymentGatewayCheckoutView({
                         Receipt could not be confirmed. Check your transaction
                         ID or contact support. Do not pay again.
                       </p>
+                    ) : !p.merchant ? (
+                      <p>Only submit an existing receipt. Do not send money.</p>
                     ) : (
                       <p>
                         Use bKash Payment to pay ৳{p.amount} to{" "}
@@ -220,7 +241,7 @@ export function PaymentGatewayCheckoutView({
                   className="space-y-3"
                   onSubmit={(e) => submit(e, "start")}
                 >
-                  {p.manual && (
+                  {p.manual && !p.accountId && (
                     <>
                       <label>
                         Full name
@@ -294,15 +315,34 @@ export function PaymentGatewayCheckoutView({
                       </>
                     )}
                   </p>
+                  {p.receiptsOnly && (
+                    <label className="block font-semibold">
+                      bKash Payment Transaction ID (TrxID)
+                      <input
+                        name="trx"
+                        required
+                        pattern="[A-Za-z0-9]{8,20}"
+                        autoComplete="off"
+                        className={field + " uppercase"}
+                        placeholder="Enter your existing TrxID"
+                      />
+                      <span className="block mt-2 text-sm font-normal text-slate-300">
+                        For existing payments only. Choose the plan matching
+                        your receipt. No new payment is requested.
+                      </span>
+                    </label>
+                  )}
                   <p>Never share your PIN or OTP with Arina.</p>
                   <button disabled={busy} className={button}>
                     {p.trialDays
                       ? "Request trial access"
-                      : "Sign up and prepare payment"}
+                      : p.receiptsOnly
+                        ? "Submit to Admin for Approval"
+                        : "Prepare payment"}
                   </button>
                 </form>
               )}
-              {p.order ? (
+              {p.accountId ? null : p.order ? (
                 <button
                   className="underline"
                   onClick={async () => {
@@ -372,7 +412,7 @@ export function Review() {
             action === "approve"
               ? row.amount === 0
                 ? "Grant this free trial?"
-                : "I verified the transaction ID, reference and amount against the received bKash payment. Activate this pass?"
+                : "I verified the payer, transaction ID and amount against the received bKash payment. Activate this pass?"
               : "Reject this receipt?",
           )
         )

@@ -29,7 +29,6 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (user: UserProfile, message: string) => void;
-  onMembership?:()=>void;
   initialTab?: 'signin' | 'signup';
 }
 
@@ -39,7 +38,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
-  onMembership,
   initialTab = 'signin',
 }) => {
   const [mode, setMode] = useState<AuthMode>(initialTab);
@@ -144,8 +142,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    if (signUpPassword.length < 6) {
-      setErrorMsg('Password must be at least 6 characters in length.');
+    if (signUpPassword.length < 10 || signUpPassword.length > 128) {
+      setErrorMsg('Use 10–128 characters for your password.');
       return;
     }
 
@@ -160,17 +158,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setIsSubmitting(false);
 
       if (res.success) {
-        if (res.pendingApproval) {
-          setSignUpPassword('');
-          setSignUpConfirmPassword('');
-          setSignInEmail(signUpEmail);
-          setSignInPassword('');
-          setMode('signin');
-          setSuccessMsg(
-            'Registration submitted! Your request has been sent to the Approval Desk and an authorization email was dispatched to admin@arinaplatform.com. You will be able to log in once the admin approves your account.'
-          );
-        } else if (res.user) {
-          onSuccess(res.user, `Account created successfully! Welcome to DSE Smart Analyst, ${res.user.name}.`);
+        if (res.user) {
+          onSuccess(res.user, `Account created successfully! Welcome to Arina Stock Analysis, ${res.user.name}.`);
           onClose();
         }
       } else {
@@ -286,7 +275,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </h3>
               <p className="text-[11px] text-slate-400">
                 {mode === 'signin' && 'Access Authenticated Market Leaderboard & Analytics'}
-                {mode === 'signup' && 'Join DSE Smart Analyst AI Platform'}
+                {mode === 'signup' && 'Join Arina Stock Analysis AI Platform'}
                 {mode === 'forgot_request' && 'Request secure account recovery verification'}
                 {mode === 'forgot_reset' && 'Define your updated login credentials'}
               </p>
@@ -323,7 +312,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                if(onMembership){onMembership();return;}
                 setMode('signup');
                 setErrorMsg(null);
                 setSuccessMsg(null);
@@ -335,7 +323,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              Sign Up / Restore Pass
+              Sign Up
             </button>
           </div>
         )}
@@ -408,7 +396,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     autoComplete="off"
                     value={signInPassword}
                     onChange={(e) => setSignInPassword(e.target.value)}
-                    placeholder="Enter password (min 6 characters)"
+                    placeholder="Enter your password"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3.5 pr-10 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition"
                   />
                   <button
@@ -462,8 +450,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="p-3 rounded-xl bg-indigo-950/50 border border-indigo-800/60 text-slate-300 text-[11px] leading-relaxed flex items-start gap-2.5">
                 <Shield className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                 <div>
-                  <strong className="text-white block font-semibold">Admin Authorization Required</strong>
-                  All registrations are submitted to the <strong>Approval Desk</strong> and an authorization email is dispatched to <strong className="text-cyan-300 font-mono">admin@arinaplatform.com</strong>. You can sign in once approved.
+                  <strong className="text-white block font-semibold">Free account</strong>
+                  Sign up to view the market overview. Submit your receipt under Membership for paid access after owner approval.
                 </div>
               </div>
 
@@ -508,7 +496,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type={showSignUpPassword ? 'text' : 'password'}
                     value={signUpPassword}
                     onChange={(e) => setSignUpPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder="10–128 characters"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3.5 pr-10 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition"
                   />
                   <button
@@ -552,11 +540,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className="w-full mt-2 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {isSubmitting ? (
-                  <span>Submitting to Approval Desk...</span>
+                  <span>Creating account…</span>
                 ) : (
                   <>
                     <UserPlus className="w-4 h-4 stroke-[2.5]" />
-                    <span>Submit Registration for Admin Approval</span>
+                    <span>Create account</span>
                   </>
                 )}
               </button>
@@ -733,7 +721,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {/* Footer info */}
         <div className="p-3 bg-slate-950 border-t border-slate-800 text-center text-[10px] text-slate-500 flex items-center justify-center gap-1.5">
           <Shield className="w-3 h-3 text-cyan-400" />
-          <span>Encrypted Local Credential Storage • DSE Smart Analyst AI</span>
+          <span>Encrypted Local Credential Storage • Arina Stock Analysis AI</span>
         </div>
       </div>
     </div>

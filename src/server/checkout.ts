@@ -1,11 +1,12 @@
+import { member, allowedOrigin } from "./subscribers.js";
 import { verifyAdminSession, readAdminCookie } from "./adminAccess.js";
 interface Statement {
-  bind(...values: (string | number)[]): Statement;
+  bind(...values: (string | number | null)[]): Statement;
   first(): Promise<any>;
   all(): Promise<{ results: unknown[] }>;
   run(): Promise<{ meta: { changes: number } }>;
 }
-type Config = {
+export type Config = {
   PAYMENTS?: { prepare(sql: string): Statement };
   TRIAL_DAYS?: string;
   BKASH_BUSINESS_NUMBER?: string;
@@ -57,7 +58,8 @@ export async function checkout(req: Request, c: Config, send = fetch) {
   const manual = c.CHECKOUT_MODE === "manual",
     db = c.PAYMENTS;
   const trialDays = Number(c.TRIAL_DAYS);
-  const trial = manual && !c.BKASH_BUSINESS_NUMBER;
+  const trial = manual && !c.BKASH_BUSINESS_NUMBER && !!c.TRIAL_DAYS;
+  const receiptsOnly = manual && !trial && !c.BKASH_BUSINESS_NUMBER;
   const live = manual || c.CHECKOUT_MODE === "live",
     origin = url.origin;
   if (
@@ -65,7 +67,8 @@ export async function checkout(req: Request, c: Config, send = fetch) {
       ? !db ||
         (trial
           ? !Number.isInteger(trialDays) || trialDays < 1 || trialDays > 30
-          : !/^01[3-9][0-9]{8}$/.test(c.BKASH_BUSINESS_NUMBER || "")) ||
+          : !receiptsOnly &&
+            !/^01[3-9][0-9]{8}$/.test(c.BKASH_BUSINESS_NUMBER || "")) ||
         !c.ADMIN_API_TOKEN ||
         !c.ADMIN_LOGIN_PASSWORD
       : !c.STATE ||
@@ -73,7 +76,7 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         !c.BKASH_PASSWORD ||
         !c.BKASH_APP_KEY ||
         !c.BKASH_APP_SECRET) ||
-    origin !== c.CHECKOUT_ORIGIN ||
+    !allowedOrigin(url, c) ||
     url.protocol !== "https:" ||
     (!live && c.CHECKOUT_MODE !== "sandbox")
   )
@@ -132,14 +135,26 @@ export async function checkout(req: Request, c: Config, send = fetch) {
       ? db!.prepare("SELECT * FROM passes WHERE id=?").bind(id).first()
       : JSON.parse((await c.STATE.get(prefix + id)) || "null");
   try {
+    const account = manual ? await member(req, c) : null;
+    const accountOrder = async () =>
+      db!
+        .prepare(
+          "SELECT * FROM passes WHERE accountId=? ORDER BY created DESC LIMIT 1",
+        )
+        .bind(account!.id)
+        .first();
     if (action === "status" && req.method === "GET") {
-      const order = validKey.test(current)
-        ? await read(await orderId(current))
-        : null;
+      const order = account
+        ? await accountOrder()
+        : validKey.test(current)
+          ? await read(await orderId(current))
+          : null;
       return reply({
         enabled: true,
+        accountId: account?.id,
         live,
         manual,
+        receiptsOnly,
         trialDays: trial ? trialDays : 0,
         trialOrder: order?.amount === 0,
         merchant: manual ? c.BKASH_BUSINESS_NUMBER : undefined,
@@ -209,13 +224,18 @@ export async function checkout(req: Request, c: Config, send = fetch) {
     if (action === "logout") return reply({}, 200, session(""));
     const body = (await req.json()) as Record<string, string>;
     if (action === "restore") {
-      if (!validKey.test(body.key) || !(await read(await orderId(body.key))))
+      if (
+        !validKey.test(body.key) ||
+        account ||
+        !(await read(await orderId(body.key))) ||
+        (await read(await orderId(body.key))).accountId
+      )
         return reply({}, 404);
       return reply({}, 200, session(body.key));
     }
     if (manual && action === "submit") {
       if (
-        !validKey.test(current) ||
+        (!account && !validKey.test(current)) ||
         typeof body.trx !== "string" ||
         !/^[A-Z0-9]{8,20}$/.test(body.trx.trim().toUpperCase())
       )
@@ -224,7 +244,10 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         .prepare(
           "UPDATE passes SET trx=?,state='pending' WHERE id=? AND amount>0 AND state IN ('new','rejected')",
         )
-        .bind(body.trx.trim().toUpperCase(), await orderId(current))
+        .bind(
+          body.trx.trim().toUpperCase(),
+          account ? (await accountOrder())?.id : await orderId(current),
+        )
         .run();
       return reply({}, r.meta.changes ? 200 : 409);
     }
@@ -279,8 +302,10 @@ export async function checkout(req: Request, c: Config, send = fetch) {
       body.mode !== c.CHECKOUT_MODE
     )
       return reply({}, 409);
-    if (validKey.test(current)) {
-      const prior = await read(await orderId(current));
+    if (account || validKey.test(current)) {
+      const prior = account
+        ? await accountOrder()
+        : await read(await orderId(current));
       if (prior && (!prior.expires || prior.expires > Date.now()))
         return reply({}, 409);
     }
@@ -289,9 +314,16 @@ export async function checkout(req: Request, c: Config, send = fetch) {
       crypto.randomUUID().replaceAll("-", "");
     const id = await orderId(key);
     if (manual) {
-      const name = typeof body.name === "string" ? body.name.trim() : "",
-        email =
-          typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const name = account
+          ? account.name
+          : typeof body.name === "string"
+            ? body.name.trim()
+            : "",
+        email = account
+          ? account.email
+          : typeof body.email === "string"
+            ? body.email.trim().toLowerCase()
+            : "";
       if (
         !name ||
         name.length > 80 ||
@@ -299,10 +331,16 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         !/^\S+@\S+\.\S+$/.test(email)
       )
         return reply({}, 400);
+      const trx =
+        receiptsOnly && typeof body.trx === "string"
+          ? body.trx.trim().toUpperCase()
+          : null;
+      if (receiptsOnly && (!trx || !/^[A-Z0-9]{8,20}$/.test(trx)))
+        return reply({}, 400);
       const reference = id.slice(0, 10).toUpperCase();
       await db!
         .prepare(
-          "INSERT INTO passes(id,reference,amount,months,created,name,email,state) VALUES(?,?,?,?,?,?,?,?)",
+          "INSERT INTO passes(id,reference,amount,months,created,name,email,state,trx,accountId) VALUES(?,?,?,?,?,?,?,?,?,?)",
         )
         .bind(
           id,
@@ -312,9 +350,12 @@ export async function checkout(req: Request, c: Config, send = fetch) {
           Date.now(),
           name,
           email,
-          trial ? "pending" : "new",
+          trial || receiptsOnly ? "pending" : "new",
+          trx,
+          account?.id ?? null,
         )
         .run();
+      if (account) return reply({ linked: true });
       return reply({ key, url: "/?checkout=status" }, 200, session(key));
     }
     if (!plan) return reply({}, 409);

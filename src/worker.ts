@@ -1,3 +1,4 @@
+import {subscribers} from "./server/subscribers.js";
 import {checkout} from './server/checkout.js';
 /**
  * Cloudflare Worker entry point.
@@ -131,6 +132,7 @@ async function persistSubscriptionsIfChanged(): Promise<void> {
 
 export default {
   async fetch(request: Request, workerEnv?: unknown, ctx?: unknown): Promise<Response> {
+    if(new URL(request.url).pathname.startsWith("/api/member/"))return subscribers(request,workerEnv as Parameters<typeof checkout>[1]);
     if(new URL(request.url).pathname.startsWith("/api/checkout/"))return checkout(request,workerEnv as Parameters<typeof checkout>[1]);
     if (workerEnv && typeof workerEnv === 'object') { Object.assign(process.env, workerEnv); }
     const { app, handler } = await init();
