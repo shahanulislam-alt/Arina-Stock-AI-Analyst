@@ -260,13 +260,28 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         .run();
       return reply({}, r.meta.changes ? 200 : 409);
     }
-    if (manual && ["queue", "approve", "reject"].includes(action)) {
+    if (manual && ["queue", "approve", "reject", "archive"].includes(action)) {
       const admin = verifyAdminSession(
         readAdminCookie(req.headers.get("cookie") || undefined),
         c.ADMIN_API_TOKEN,
         c.ADMIN_LOGIN_PASSWORD,
       );
       if (!admin) return reply({}, 403);
+      if (action === "archive") {
+        if (typeof body.reference !== "string" || !/^[A-F0-9]{10}$/.test(body.reference))
+          return reply({}, 400);
+        const now = Date.now();
+        // Keep the original receipt and its unique transaction ID intact.
+        const result = await db!
+          .prepare(
+            `INSERT OR IGNORE INTO archived_passes(pass_id, archived_at, archived_by)
+             SELECT id, ?, ? FROM passes
+             WHERE reference=? AND state='approved' AND expires>0 AND expires<=?`,
+          )
+          .bind(now, admin, body.reference, now)
+          .run();
+        return reply({}, result.meta.changes ? 200 : 409);
+      }
       if (action === "queue") {
         const now = Date.now();
         const dhaka = new Date(now + 21600000);
@@ -293,6 +308,7 @@ export async function checkout(req: Request, c: Config, send = fetch) {
             `SELECT reference,name,email,amount,months,reviewedAt,expires,
                     accountId IS NOT NULL AS linked, expires>unixepoch()*1000 AS active
              FROM passes WHERE state='approved'
+             AND NOT EXISTS (SELECT 1 FROM archived_passes a WHERE a.pass_id=passes.id)
              ORDER BY active DESC, reviewedAt DESC, reference`,
           )
           .all();

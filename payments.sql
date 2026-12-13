@@ -14,3 +14,8 @@ CREATE TABLE IF NOT EXISTS subscribers(
 );
 CREATE TABLE IF NOT EXISTS signup_limits(bucket TEXT PRIMARY KEY, hits INTEGER, untilMs INTEGER);
 CREATE INDEX IF NOT EXISTS account_orders ON passes(accountId,created DESC);
+CREATE TABLE IF NOT EXISTS archived_passes (
+ pass_id TEXT PRIMARY KEY REFERENCES passes(id),
+ archived_at INTEGER NOT NULL,
+ archived_by TEXT NOT NULL
+);

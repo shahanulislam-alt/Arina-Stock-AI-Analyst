@@ -469,7 +469,12 @@ type ApprovedMember = Pick<Receipt, "reference" | "name" | "email" | "months" | 
 const dhakaTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short",
 });
-function MemberCard({ member: m }: { member: ApprovedMember }) {
+function MemberCard({ member: m, onRemove }: {
+  member: ApprovedMember;
+  onRemove?: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   return (
     <article className="rounded-lg border border-slate-700 bg-slate-950 p-4 break-words text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -486,6 +491,28 @@ function MemberCard({ member: m }: { member: ApprovedMember }) {
       <p>Approved · {m.reviewedAt ? dhakaTime.format(m.reviewedAt) : "Unknown"}</p>
       <p>{m.active ? "Expires" : "Expired"} · {dhakaTime.format(m.expires)}</p>
       <p className="mt-2 text-slate-400">Reference {m.reference}</p>
+      {!m.active && onRemove && (
+        <button
+          type="button"
+          className="mt-3 min-h-11 rounded-lg border border-rose-400 px-4 text-rose-200 disabled:opacity-50"
+          disabled={busy}
+          onClick={async () => {
+            if (!confirm(`Remove the expired membership for ${m.name} (${m.reference}) from this list? The account and payment history will be kept.`)) return;
+            setBusy(true);
+            setError("");
+            try {
+              await onRemove();
+            } catch {
+              setError("Could not remove this membership. Refresh and check your admin session.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? "Removing…" : "Remove expired subscription"}
+        </button>
+      )}
+      {error && <p role="alert" className="mt-2 text-amber-200">{error}</p>}
     </article>
   );
 }
@@ -589,16 +616,22 @@ export function Review() {
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
+          <p className="text-sm text-slate-300">Memberships leave the active list automatically at expiry. You can then remove them from the expired list.</p>
           <h4>Active memberships · {activeMembers.length}</h4>
           <div className="grid gap-3 lg:grid-cols-2">
             {activeMembers.map(m => <MemberCard key={m.reference} member={m} />)}
           </div>
           {!visible.length && <p>{search ? "No matching memberships." : "No approved memberships yet."}</p>}
           {expired.length > 0 && (
-            <details>
+            <details open>
               <summary className="cursor-pointer">Expired memberships · {expired.length}</summary>
               <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                {expired.map(m => <MemberCard key={m.reference} member={m} />)}
+                {expired.map(m => (
+                  <MemberCard key={m.reference} member={m} onRemove={async () => {
+                    await paymentSession("archive", { reference: m.reference });
+                    await load();
+                  }} />
+                ))}
               </div>
             </details>
           )}

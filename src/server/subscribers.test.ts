@@ -133,5 +133,22 @@ test("subscriber signup, membership approval, logout and sign-in on another devi
   );
   const login = await call("member/login", "", profile);
   assert.ok((await status(cookie(login))) > Date.now());
+  const archive = (session: string) =>
+    call("checkout/archive", session, { reference: row.reference });
+  assert.equal((await archive(owner)).status, 409);
+  db.prepare("UPDATE passes SET expires=? WHERE reference=?").run(Date.now()-1000, row.reference);
+  const expired = await (await call("checkout/queue", owner, {})).json();
+  assert.equal(expired.summary.active, 0);
+  assert.equal(expired.members[0].active, 0);
+  assert.equal((await archive(cookie(login))).status, 403);
+  assert.equal((await archive(owner)).status, 200);
+  assert.equal((await archive(owner)).status, 409);
+  const after = await (await call("checkout/queue", owner, {})).json();
+  assert.deepEqual(after.members, []);
+  assert.equal(after.summary.approved, 300);
+  assert.equal(db.prepare("SELECT trx FROM passes WHERE state='approved'").get()?.trx, "TEST123456");
+  assert.equal((await call("checkout/start", cookie(login), {
+    mode: "manual", duration: "1", interest: "yes",
+  })).status, 200);
   db.close();
 });
