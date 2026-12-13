@@ -1,0 +1,324 @@
+import { verifyAdminSession, readAdminCookie } from "./adminAccess.js";
+interface Statement {
+  bind(...values: (string | number)[]): Statement;
+  first(): Promise<any>;
+  all(): Promise<{ results: unknown[] }>;
+  run(): Promise<{ meta: { changes: number } }>;
+}
+type Config = {
+  PAYMENTS?: { prepare(sql: string): Statement };
+  BKASH_BUSINESS_NUMBER?: string;
+  ADMIN_API_TOKEN?: string;
+  ADMIN_LOGIN_PASSWORD?: string;
+  STATE: {
+    get(key: string): Promise<string | null>;
+    put(
+      key: string,
+      value: string,
+      options: { expirationTtl: number },
+    ): Promise<void>;
+  };
+  CHECKOUT_ORIGIN: string;
+  BKASH_USERNAME: string;
+  BKASH_PASSWORD: string;
+  BKASH_APP_KEY: string;
+  BKASH_APP_SECRET: string;
+  CHECKOUT_MODE: "sandbox" | "live" | "manual";
+};
+import { plans } from "../membershipPlans.js";
+export function expiry(start: number, months: number) {
+  const offset = 6 * 3600000;
+  const d = new Date(start + offset);
+  const date = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() + months + 1, 0);
+  d.setUTCDate(Math.min(date, d.getUTCDate()));
+  return d.getTime() - offset;
+}
+const cookie = "__Host-arinaPass";
+const validKey = /^[a-f0-9]{64}$/;
+async function orderId(key: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(key),
+  );
+  return Array.from(new Uint8Array(digest).slice(0, 14), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+export async function checkout(req: Request, c: Config, send = fetch) {
+  const url = new URL(req.url),
+    action = url.pathname.slice("/api/checkout/".length);
+  const reply = (data: object, status = 200, headers = {}) =>
+    Response.json(data, {
+      status,
+      headers: { "Cache-Control": "no-store", ...headers },
+    });
+  const manual = c.CHECKOUT_MODE === "manual",
+    db = c.PAYMENTS;
+  const live = manual || c.CHECKOUT_MODE === "live",
+    origin = url.origin;
+  if (
+    (manual
+      ? !db ||
+        !/^01[3-9][0-9]{8}$/.test(c.BKASH_BUSINESS_NUMBER || "") ||
+        !c.ADMIN_API_TOKEN ||
+        !c.ADMIN_LOGIN_PASSWORD
+      : !c.STATE ||
+        !c.BKASH_USERNAME ||
+        !c.BKASH_PASSWORD ||
+        !c.BKASH_APP_KEY ||
+        !c.BKASH_APP_SECRET) ||
+    origin !== c.CHECKOUT_ORIGIN ||
+    url.protocol !== "https:" ||
+    (!live && c.CHECKOUT_MODE !== "sandbox")
+  )
+    return reply({ enabled: false }, 503);
+  const gateway =
+    "https://tokenized." +
+    (live ? "pay" : "sandbox") +
+    ".bka.sh/v1.2.0-beta/tokenized/checkout/";
+  const prefix = "bkash:" + c.CHECKOUT_MODE + ":";
+  async function api(path: string, data: object, token?: string) {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    };
+    if (token) {
+      headers.Authorization = token;
+      headers["X-APP-Key"] = c.BKASH_APP_KEY;
+    } else {
+      headers.username = c.BKASH_USERNAME;
+      headers.password = c.BKASH_PASSWORD;
+    }
+    const response = await send(gateway + path, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+      headers,
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) throw Error();
+    return (await response.json()) as Record<string, string>;
+  }
+  async function grant() {
+    const v = await api("token/grant", {
+      app_key: c.BKASH_APP_KEY,
+      app_secret: c.BKASH_APP_SECRET,
+    });
+    if (!v.id_token) throw Error();
+    return v.id_token;
+  }
+  const session = (key: string) => ({
+    "Set-Cookie":
+      cookie +
+      "=" +
+      key +
+      "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=" +
+      (key ? 366 * 86400 : 0),
+  });
+  const current =
+    req.headers
+      .get("cookie")
+      ?.split(/;\s*/)
+      .find((v) => v.startsWith(cookie + "="))
+      ?.slice(cookie.length + 1) || "";
+  const read = async (id: string) =>
+    manual
+      ? db!.prepare("SELECT * FROM passes WHERE id=?").bind(id).first()
+      : JSON.parse((await c.STATE.get(prefix + id)) || "null");
+  try {
+    if (action === "status" && req.method === "GET") {
+      const order = validKey.test(current)
+        ? await read(await orderId(current))
+        : null;
+      return reply({
+        enabled: true,
+        live,
+        manual,
+        merchant: manual ? c.BKASH_BUSINESS_NUMBER : undefined,
+        reference: order?.reference,
+        state: order?.state,
+        amount: order?.amount,
+        order: order?.id,
+        expires: order?.expires || 0,
+      });
+    }
+    if (manual && ["callback", "verify"].includes(action))
+      return reply({}, 404);
+    const callback = action === "callback" && req.method === "GET";
+    if (
+      callback ||
+      (action === "verify" &&
+        req.method === "POST" &&
+        req.headers.get("origin") === origin)
+    ) {
+      const back = () => Response.redirect(origin + "/?checkout=status", 303);
+      if (!validKey.test(current)) return callback ? back() : reply({}, 403);
+      const id = await orderId(current),
+        order = await read(id);
+      if (!order) return callback ? back() : reply({}, 404);
+      if (
+        callback &&
+        (url.searchParams.get("paymentID") !== order.paymentID ||
+          url.searchParams.get("status") !== "success")
+      )
+        return back();
+      if (!order.expires) {
+        const token = await grant(),
+          payload = { paymentID: order.paymentID };
+        let v = await api("payment/status", payload, token);
+        if (v.paymentID !== order.paymentID) throw Error();
+        if (v.transactionStatus === "Initiated" && callback) {
+          try {
+            v = await api("execute", payload, token);
+          } catch {
+            v = await api("payment/status", payload, token);
+          }
+        }
+        if (
+          v.statusCode !== "0000" ||
+          v.transactionStatus !== "Completed" ||
+          !v.trxID ||
+          v.paymentID !== order.paymentID ||
+          v.merchantInvoiceNumber !== id ||
+          v.currency !== "BDT" ||
+          Number(v.amount) !== order.amount
+        )
+          return callback ? back() : reply({}, 409);
+        order.trxID = v.trxID;
+        order.expires = expiry(order.created, order.months);
+        await c.STATE.put(prefix + id, JSON.stringify(order), {
+          expirationTtl: 400 * 86400,
+        });
+      }
+      return callback ? back() : reply({ ok: true });
+    }
+    if (req.method !== "POST") return reply({}, 405);
+    if (
+      req.headers.get("origin") !== origin ||
+      req.headers.get("content-type") !== "application/json"
+    )
+      return reply({}, 403);
+    if (action === "logout") return reply({}, 200, session(""));
+    const body = (await req.json()) as Record<string, string>;
+    if (action === "restore") {
+      if (!validKey.test(body.key) || !(await read(await orderId(body.key))))
+        return reply({}, 404);
+      return reply({}, 200, session(body.key));
+    }
+    if (manual && action === "submit") {
+      if (
+        !validKey.test(current) ||
+        typeof body.trx !== "string" ||
+        !/^[A-Z0-9]{8,20}$/.test(body.trx.trim().toUpperCase())
+      )
+        return reply({}, 400);
+      const r = await db!
+        .prepare(
+          "UPDATE passes SET trx=?,state='pending' WHERE id=? AND state IN ('new','rejected')",
+        )
+        .bind(body.trx.trim().toUpperCase(), await orderId(current))
+        .run();
+      return reply({}, r.meta.changes ? 200 : 409);
+    }
+    if (manual && ["queue", "approve", "reject"].includes(action)) {
+      const admin = verifyAdminSession(
+        readAdminCookie(req.headers.get("cookie") || undefined),
+        c.ADMIN_API_TOKEN,
+        c.ADMIN_LOGIN_PASSWORD,
+      );
+      if (!admin) return reply({}, 403);
+      if (action === "queue")
+        return reply(
+          await db!
+            .prepare(
+              "SELECT id,reference,amount,months,trx FROM passes WHERE state='pending' ORDER BY created LIMIT 100",
+            )
+            .all(),
+        );
+      const row = await read(body.id);
+      if (
+        row?.state !== "pending" ||
+        row.trx !== body.trx ||
+        Number(body.amount) !== row.amount
+      )
+        return reply({}, 409);
+      const now = Date.now(),
+        ok = action === "approve";
+      const r = await db!
+        .prepare(
+          "UPDATE OR IGNORE passes SET state=?,expires=?,reviewedBy=?,reviewedAt=? WHERE id=? AND state='pending' AND trx=?",
+        )
+        .bind(
+          ok ? "approved" : "rejected",
+          ok ? expiry(now, row.months) : 0,
+          admin,
+          now,
+          body.id,
+          row.trx,
+        )
+        .run();
+      return reply({}, r.meta.changes ? 200 : 409);
+    }
+    if (action !== "start") return reply({}, 404);
+    const plan = plans.find((x) => String(x.months) === body.duration);
+    if (!plan || body.mode !== c.CHECKOUT_MODE) return reply({}, 409);
+    if (validKey.test(current)) {
+      const prior = await read(await orderId(current));
+      if (prior && (!prior.expires || prior.expires > Date.now()))
+        return reply({}, 409);
+    }
+    const key =
+      crypto.randomUUID().replaceAll("-", "") +
+      crypto.randomUUID().replaceAll("-", "");
+    const id = await orderId(key);
+    if (manual) {
+      const reference = id.slice(0, 10).toUpperCase();
+      await db!
+        .prepare(
+          "INSERT INTO passes(id,reference,amount,months,created) VALUES(?,?,?,?,?)",
+        )
+        .bind(id, reference, plan.amount, plan.months, Date.now())
+        .run();
+      return reply({ key, url: "/?checkout=status" }, 200, session(key));
+    }
+    const v = await api(
+      "create",
+      {
+        mode: "0011",
+        payerReference: id,
+        callbackURL: origin + "/api/checkout/callback",
+        amount: String(plan.amount),
+        currency: "BDT",
+        intent: "sale",
+        merchantInvoiceNumber: id,
+      },
+      await grant(),
+    );
+    const target = new URL(v.bkashURL);
+    if (
+      v.statusCode !== "0000" ||
+      !v.paymentID ||
+      target.protocol !== "https:" ||
+      !target.hostname.endsWith(".bka.sh")
+    )
+      throw Error();
+    await c.STATE.put(
+      prefix + id,
+      JSON.stringify({
+        id,
+        paymentID: v.paymentID,
+        amount: plan.amount,
+        months: plan.months,
+        created: Date.now(),
+      }),
+      { expirationTtl: 30 * 86400 },
+    );
+    return reply({ key, url: target.href }, 200, session(key));
+  } catch {
+    return reply(
+      { message: "Verification unavailable. Check status before retrying." },
+      503,
+    );
+  }
+}

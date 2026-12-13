@@ -54,9 +54,8 @@ import { TradingScheduleModal } from './components/TradingScheduleModal.js';
 import { LongTermInvestmentView } from './components/LongTermInvestmentView.js';
 import { CandlestickTerminalView } from './components/CandlestickTerminalView.js';
 import { SubscriptionLockView } from './components/SubscriptionLockView.js';
-import { PaymentSubscriptionModal } from './components/PaymentSubscriptionModal.js';
 import { SubscriptionApprovalPanel } from './components/SubscriptionApprovalPanel.js';
-import { PaymentGatewayCheckoutView } from './components/PaymentGatewayCheckoutView.js';
+import { PaymentGatewayCheckoutView, usePlan } from './components/PaymentGatewayCheckoutView.js';
 import { DashboardAccountLinks, VerticalSidebarNav } from './components/VerticalSidebarNav.js';
 import { PredictiveSwingAnalyzerView } from './components/PredictiveSwingAnalyzerView.js';
 import { NextDayOlhcAnalyzerView } from './components/NextDayOlhcAnalyzerView.js';
@@ -107,7 +106,7 @@ export default function App() {
   const [companies, setCompanies] = useState<DseCompanyData[]>(() => buildSeedDatabase());
   // MACD buy/sell alerts run here so they arrive whichever tab is open.
   const [overview, setOverview] = useState<MarketOverviewData>(() => buildMarketOverview(buildSeedDatabase()));
-  const [activeTab, setActiveTab] = useState<TabType>('overview');
+  const [activeTab, setActiveTab] = useState<TabType>(location.search.includes('checkout=')?'payment':'overview');
   const [selectedStockCode, setSelectedStockCode] = useState<string>('SQURPHARMA');
 
   // User Authentication State
@@ -121,7 +120,6 @@ export default function App() {
     const timer=setInterval(verify,60000);
     return ()=>{active=false;clearInterval(timer);};
   },[currentUser?.email]);
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
 
   // Loading & Sync states
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
@@ -405,7 +403,8 @@ export default function App() {
   // Browser membership fields alone must not unlock the subscriber interface.
   // This is a UI guard only; paid APIs remain admin-only until subscriber sessions exist.
   const [verifiedEntitlement,setVerifiedEntitlement]=useState<{email:string;expiresAt:string}|null>(null);
-  const isSubscribed=isOwner||Boolean(currentUser&&verifiedEntitlement?.email===currentUser.email&&Date.parse(verifiedEntitlement.expiresAt)>Date.now());
+  const plan=usePlan();
+  const isSubscribed=isOwner||Boolean(plan?.live && plan.expires>Date.now())||Boolean(currentUser&&verifiedEntitlement?.email===currentUser.email&&Date.parse(verifiedEntitlement.expiresAt)>Date.now());
 
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
 
@@ -477,7 +476,7 @@ export default function App() {
     { id: 'ai-breakout-predictor', label: t('tabPredictiveAnalyzer', 'DSE AI Breakout & Predictive Swing Analyzer'), icon: <Zap className="w-4 h-4 text-emerald-400" />, badge: 'MACD+RSI', isPremium: true, featureTitle: 'DSE AI Breakout & Predictive Swing Analyzer (10-Factor False Breakout & Price Targets)' },
     { id: 'olhc-predictor', label: t('tabOlhcPredictor', 'Next-Day OLHC (AI Price Idea)'), icon: <Sparkles className="w-4 h-4 text-cyan-400" />, badge: 'ALL STOCKS', isPremium: true, featureTitle: 'Next-Day OLHC Price Idea based on Previous Day OLHC (AI Quantitative System)' },
     { id: 'long-term', label: t('tabLongTerm', 'Long-Term (3M & 6M)'), icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: '3M & 6M', isPremium: true, featureTitle: 'Long-Term Fundamental Investment Models' },
-    { id: 'payment', label: t('tabPayment', 'Payment Site (bKash & Card)'), icon: <CreditCard className="w-4 h-4 text-amber-400" />, badge: 'GATEWAY', isPremium: false, featureTitle: 'bKash & Bank Card Payment Gateway' },
+    { id: 'payment', label: t('tabPayment', 'Membership'), icon: <CreditCard className="w-4 h-4 text-amber-400" />, badge: 'GATEWAY', isPremium: false, featureTitle: 'Research membership' },
     ...(isOwner ? [{
       id: 'approvals' as TabType,
       label: t('tabApprovals', 'Approval Desk'),
@@ -631,19 +630,13 @@ export default function App() {
               <LongTermInvestmentView
                 companies={companies}
                 currentUser={currentUser}
-                onOpenPaymentModal={() => setIsPaymentModalOpen(true)}
+                onOpenPaymentModal={() => setActiveTab('payment')}
                 onSelectCompany={handleSelectStock}
               />
             )}
 
             {activeTab === 'payment' && (
-              <PaymentGatewayCheckoutView
-                currentUser={currentUser}
-                onPaymentSubmitted={() => {
-                  showNotification('Subscription payment submitted! Awaiting owner review.', 'success');
-                }}
-                onNavigateToTab={(tab) => setActiveTab(tab as TabType)}
-              />
+              <PaymentGatewayCheckoutView plan={plan} owner={isOwner} />
             )}
 
             {activeTab === 'approvals' && (
@@ -697,7 +690,7 @@ export default function App() {
                 companies={companies}
                 onSelectStock={handleSelectStock}
                 isSubscribed={isSubscribed}
-                onOpenPayment={() => setIsPaymentModalOpen(true)}
+                onOpenPayment={() => setActiveTab('payment')}
               />
             )}
           {activeTab === 'master-bullish' && (<MasterBullishScannerView companies={companies} overview={overview} onSelectStock={handleSelectStock} />)}
@@ -717,7 +710,7 @@ export default function App() {
                 companies={companies}
                 onSelectStock={handleSelectStock}
                 isSubscribed={isSubscribed}
-                onOpenPayment={() => setIsPaymentModalOpen(true)}
+                onOpenPayment={() => setActiveTab('payment')}
               />
             )}
 
@@ -726,7 +719,7 @@ export default function App() {
                 companies={companies}
                 onSelectStock={handleSelectStock}
                 isSubscribed={isSubscribed}
-                onOpenPayment={() => setIsPaymentModalOpen(true)}
+                onOpenPayment={() => setActiveTab('payment')}
               />
             )}
 
@@ -877,18 +870,7 @@ export default function App() {
         onForceRefresh={handleSyncLive}
       />
 
-      <PaymentSubscriptionModal
-        isOpen={isPaymentModalOpen}
-        onClose={() => setIsPaymentModalOpen(false)}
-        currentUser={currentUser}
-        onSubscriptionSuccess={(upgradedProfile: UserProfile) => {
-          setCurrentUser(upgradedProfile);
-          setNotification({
-            message: `Membership upgraded to ${upgradedProfile.membershipTier || upgradedProfile.membership?.tier}! Real-time institutional valuation unlocked.`,
-            type: 'success',
-          });
-        }}
-      />
+
     </div>
   );
 }

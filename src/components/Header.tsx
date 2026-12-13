@@ -351,7 +351,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={onOpenPayment}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow-md transition"
-              title="Upgrade Membership (bKash / Bank Card / Nagad / Rocket)"
+              title="Membership"
             >
               <Crown className="w-3.5 h-3.5 fill-slate-950" />
               <span className="hidden md:inline">Pricing & Plans</span>
@@ -363,7 +363,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={onOpenApprovals}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md border border-purple-400/40 transition"
-              title="Owner Subscription Approval Desk (Verify bKash / Card payments & approve subscriptions)"
+              title="Owner Subscription Approval Desk"
             >
               <UserCheck className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Approval Desk</span>

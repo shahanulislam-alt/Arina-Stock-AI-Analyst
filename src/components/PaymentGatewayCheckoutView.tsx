@@ -1,9 +1,365 @@
-import React from 'react';
-import type {UserProfile} from '../types/auth.js';
-interface PaymentGatewayCheckoutViewProps {currentUser:UserProfile|null;onPaymentSubmitted?:()=>void;onNavigateToTab?:(tab:string)=>void;}
-export const PaymentGatewayCheckoutView:React.FC<PaymentGatewayCheckoutViewProps>=({onNavigateToTab})=><section className="rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-3 text-slate-100">
- <h2 className="text-xl font-bold text-cyan-300">Membership and payment</h2>
- <p className="text-amber-300">Payment processing is paused during security maintenance. Do not send money or enter card numbers, CVV, PINs or OTPs.</p>
- <p>Existing administrator approval records remain available in the Approval Desk. Subscriber access requires a secure server-side identity system and verified merchant transactions.</p>
- {onNavigateToTab&&<button className="rounded bg-slate-800 p-2" onClick={()=>onNavigateToTab('overview')}>Return to market overview</button>}
- </section>;
+import { plans } from "../membershipPlans.js";
+import React, { useState, useEffect } from "react";
+export type Plan = {
+  enabled: boolean;
+  manual?: boolean;
+  merchant?: string;
+  reference?: string;
+  state?: string;
+  amount?: number;
+
+  live: boolean;
+  order?: string;
+  expires: number;
+};
+export async function paymentSession(action: string, body: object = {}) {
+  const res = await fetch("/api/checkout/" + action, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw Error();
+  return res.json();
+}
+export function usePlan() {
+  const [plan, set] = useState<Plan>();
+  useEffect(() => {
+    let stopped = false,
+      timer: number;
+    async function refresh() {
+      try {
+        const r = await fetch("/api/checkout/status", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        });
+        const p = await r.json();
+        if (!stopped) set(r.ok && p.enabled ? p : ({ enabled: false } as Plan));
+      } catch {
+        if (!stopped) set({ enabled: false } as Plan);
+      }
+      if (!stopped)
+        timer = window.setTimeout(
+          refresh,
+          location.search.includes("checkout=") ? 10000 : 60000,
+        );
+    }
+    refresh();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, []);
+  return plan;
+}
+export function PaymentGatewayCheckoutView({
+  plan: p,
+  owner,
+}: {
+  plan?: Plan;
+  owner: boolean;
+}) {
+  const [next, setNext] = useState<{ key: string; url: string }>(),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  if (owner)
+    return p?.manual ? (
+      <Review />
+    ) : (
+      <p className="text-cyan-400">
+        Administrator access included. No payment needed.
+      </p>
+    );
+  const field = "block w-full rounded border border-slate-600 bg-slate-950 p-3";
+  const button =
+    "rounded bg-cyan-300 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50";
+  async function submit(e: React.FormEvent<HTMLFormElement>, action: string) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const result = await paymentSession(
+        action,
+        Object.fromEntries(new FormData(e.currentTarget)),
+      );
+      if (action === "start") setNext(result);
+      else location.assign("/?checkout=status");
+    } catch {
+      setError(
+        "Could not complete this step. Check your details and refresh. If charged, contact support before trying again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const active = p && p.expires > Date.now();
+  return (
+    <section className="mx-auto max-w-xl rounded-xl border border-slate-700 bg-slate-900 p-6 space-y-5 text-slate-100">
+      <h2 className="text-xl font-bold text-cyan-300">
+        Arina research membership
+      </h2>
+      {!p ? (
+        "Checking availability…"
+      ) : !p.enabled ? (
+        <>
+          <ul>
+            {plans.map((x) => (
+              <li className="flex justify-between py-2" key={x.months}>
+                {x.label}
+                <strong>৳{x.amount}</strong>
+              </li>
+            ))}
+          </ul>
+          <p>bKash checkout is unavailable. Do not send money.</p>
+        </>
+      ) : (
+        <>
+          {!p.live && (
+            <strong className="text-amber-300">
+              Sandbox only. Use test details. No paid access.
+            </strong>
+          )}
+          {next ? (
+            <div className="space-y-4">
+              <p>
+                Save your private access code before paying. You need it to
+                restore your pass on another device. Keep it secret.
+              </p>
+              <code className="block break-all select-all">{next.key}</code>
+              <a
+                className={button + " inline-block"}
+                href={next.url}
+                rel="noreferrer"
+              >
+                {p.manual
+                  ? "I saved my code · Show payment details"
+                  : "Continue to bKash"}
+              </a>
+            </div>
+          ) : (
+            <>
+              {active ? (
+                <p>
+                  Verified until{" "}
+                  {new Date(p.expires).toLocaleString("en-BD", {
+                    timeZone: "Asia/Dhaka",
+                  })}{" "}
+                  Dhaka time.
+                </p>
+              ) : p.manual && p.order && !p.expires ? (
+                p.state === "pending" ? (
+                  <p>
+                    Awaiting review for reference {p.reference}. Do not pay
+                    again. This page will update after approval.
+                  </p>
+                ) : (
+                  <form
+                    className="space-y-3"
+                    onSubmit={(e) => submit(e, "submit")}
+                  >
+                    {p.state === "rejected" ? (
+                      <p>
+                        Receipt could not be confirmed. Check your transaction
+                        ID or contact support. Do not pay again.
+                      </p>
+                    ) : (
+                      <p>
+                        Use bKash Payment to pay ৳{p.amount} to{" "}
+                        <strong>{p.merchant}</strong>. Confirm the business name
+                        before paying. Enter reference{" "}
+                        <strong>{p.reference}</strong>.
+                      </p>
+                    )}
+                    <label>
+                      bKash transaction ID
+                      <input
+                        className={field}
+                        name="trx"
+                        required
+                        pattern="[A-Za-z0-9]{8,20}"
+                      />
+                    </label>
+                    <button disabled={busy} className={button}>
+                      Submit for owner review
+                    </button>
+                  </form>
+                )
+              ) : p.order && !p.expires ? (
+                <p>
+                  Payment unconfirmed. If charged, do not pay again. Refresh in
+                  a minute or contact support with order {p.order}. If you
+                  cancelled without paying, clear this session to restart.
+                  <button
+                    className={button}
+                    onClick={async () => {
+                      try {
+                        await paymentSession("verify");
+                        location.reload();
+                      } catch {
+                        setError(
+                          "Still unconfirmed. If charged, contact support before retrying.",
+                        );
+                      }
+                    }}
+                  >
+                    Check bKash payment
+                  </button>
+                </p>
+              ) : (
+                <form
+                  className="space-y-3"
+                  onSubmit={(e) => submit(e, "start")}
+                >
+                  <fieldset className="space-y-2">
+                    <legend className="mb-3 font-semibold">
+                      Choose a subscription
+                    </legend>
+                    {plans.map((plan) => (
+                      <label
+                        key={plan.months}
+                        className="flex items-center gap-3 border border-slate-600 rounded-lg p-4 cursor-pointer has-[:checked]:border-pink-400"
+                      >
+                        <input
+                          type="radio"
+                          name="duration"
+                          value={plan.months}
+                          required
+                          defaultChecked={plan.months === 1}
+                        />
+                        {plan.label}
+                        <strong className="ml-auto">
+                          ৳{plan.amount.toLocaleString("en-BD")}
+                        </strong>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <input
+                    type="hidden"
+                    name="mode"
+                    value={p.manual ? "manual" : p.live ? "live" : "sandbox"}
+                  />
+                  <p>
+                    One payment for research dashboard access from{" "}
+                    {p.manual ? "owner approval" : "checkout creation"}. No
+                    automatic renewal. AI services excluded.
+                  </p>
+                  <p>Never share your PIN or OTP with Arina.</p>
+                  <button disabled={busy} className={button}>
+                    Prepare bKash payment
+                  </button>
+                </form>
+              )}
+              {p.order ? (
+                <button
+                  className="underline"
+                  onClick={async () => {
+                    if (
+                      confirm(
+                        "Keep your access code to restore this order. Clear this session?",
+                      )
+                    )
+                      try {
+                        await paymentSession("logout");
+                        location.assign("/?checkout=status");
+                      } catch {
+                        setError("Could not clear session.");
+                      }
+                  }}
+                >
+                  Clear pass on this device
+                </button>
+              ) : (
+                <form
+                  className="space-y-3"
+                  onSubmit={(e) => submit(e, "restore")}
+                >
+                  <label>
+                    Already paid? Enter your private access code
+                    <input
+                      name="key"
+                      required
+                      type="password"
+                      className={field}
+                    />
+                  </label>
+                  <button className={button} disabled={busy}>
+                    Restore pass
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+        </>
+      )}
+      <p role="alert" className="text-amber-300">
+        {error}
+      </p>
+    </section>
+  );
+}
+
+type Receipt = {
+  id: string;
+  reference: string;
+  amount: number;
+  months: number;
+  trx: string;
+};
+function Review() {
+  const [rows, set] = useState<Receipt[]>([]),
+    [msg, note] = useState("Loading receipts…");
+  async function load(action = "queue", row?: Receipt) {
+    try {
+      if (row) {
+        if (
+          !confirm(
+            action === "approve"
+              ? "I verified the transaction ID, reference and amount against the received bKash payment. Activate this pass?"
+              : "Reject this receipt?",
+          )
+        )
+          return;
+        await paymentSession(action, row);
+      }
+      const data = await paymentSession("queue");
+      set(data.results);
+      note(
+        data.results.length
+          ? "Confirm each receipt in your bKash business statement before approving."
+          : "No pending receipts.",
+      );
+    } catch {
+      note(
+        "Could not complete review. Check your admin session and whether the transaction was already used.",
+      );
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  return (
+    <section className="rounded-xl bg-slate-900 text-white p-6 space-y-4">
+      <h2>bKash receipt review</h2>
+      <p>{msg}</p>
+      <button className="underline" onClick={() => load()}>
+        Refresh
+      </button>
+      {rows.map((r) => (
+        <div key={r.id} className="border-t border-slate-600 pt-3">
+          ৳{r.amount} · {r.months} mo · Reference {r.reference} · TrxID {r.trx}
+          <button
+            className="p-3 text-green-300"
+            onClick={() => load("approve", r)}
+          >
+            Approve
+          </button>
+          <button
+            className="p-3 text-red-300"
+            onClick={() => load("reject", r)}
+          >
+            Reject
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
