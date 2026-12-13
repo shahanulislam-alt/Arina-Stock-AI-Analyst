@@ -48,7 +48,7 @@ import { SettingsModal } from './components/SettingsModal.js';
 import { DseCompanyData, MarketOverviewData } from './types/dse.js';
 import { UserProfile } from './types/auth.js';
 import { getCurrentUser, clearCurrentUser } from './utils/authStorage.js';
-import { buildMarketOverview, buildSeedDatabase } from './data/dseSeedData.js';
+import { buildMarketOverview } from './data/dseSeedData.js';
 import { ShieldAlert } from 'lucide-react';
 
 import { TradingScheduleModal } from './components/TradingScheduleModal.js';
@@ -104,7 +104,7 @@ function indicatorFromOverview(o: MarketOverviewData): MarketStatusIndicator {
 export default function App() {
   const { t, language } = useLanguage();
   // Primary App State
-  const [companies, setCompanies] = useState<DseCompanyData[]>(() => buildSeedDatabase());
+  const [companies, setCompanies] = useState<DseCompanyData[]>([]);
   // MACD buy/sell alerts run here so they arrive whichever tab is open.
   const [overview, setOverview] = useState<MarketOverviewData>(() => buildMarketOverview(companies));
   const [route, changeRoute]=useState(()=>location.hash.slice(1)||(!playMode&&location.search.includes('checkout=')?'payment':'overview'));
@@ -136,7 +136,7 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [isInitialFeedLoading, setIsInitialFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const macdAlerts = useMacdAlerts(companies, {isLoading:isInitialFeedLoading || isSyncing, feedError:feedError ?? overview.feedError ?? null, marketDate:overview.marketDate ?? null});
+  const macdAlerts = useMacdAlerts(overview.dataSource==="SEED_BENCHMARK"?[]:companies, {isLoading:isInitialFeedLoading || isSyncing, feedError:feedError ?? overview.feedError ?? null, marketDate:overview.marketDate ?? null});
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
 
@@ -507,7 +507,7 @@ export default function App() {
 
   const visibleTabs=tabs.filter(t=>(t.id!=="schedule"||isOwner)&&(!playMode||t.id!=="payment"));
   const activeTab:TabType=visibleTabs.find(t=>t.id===route)?.id||"overview";
-  const demo=overview.dataSource==="SEED_BENCHMARK";
+  const demo=!companies.length||overview.dataSource==="SEED_BENCHMARK"||companies[0]?.dataSource==="SEED_BENCHMARK";
   return (
     <div className={`min-h-screen ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'} flex flex-col font-sans selection:bg-cyan-500 selection:text-white`}>
       {/* Platform Header */}
@@ -584,7 +584,7 @@ export default function App() {
           <main data-view={activeTab} className="w-full min-w-0">
           <ViewBoundary key={activeTab}>
           <React.Suspense fallback={<p role="status" className="p-6 text-cyan-200">{language==="bn"?"লোড হচ্ছে…":"Loading tool…"}</p>}>
-          {(isSubscribed||activeTab==="overview")&&activeTab!=="payment"&&activeTab!=="approvals"&&(demo||feedError||overview.freshnessStatus==="STALE")&&<div role="status" className="rounded-xl bg-amber-950 text-amber-100 text-sm p-3 mb-3">{demo?(isInitialFeedLoading?"Loading market data…":"Market feed unavailable. Sample figures are for demonstration only."): "Data may be out of date. Check the session date before using these figures."}</div>}
+          {!demo&&(isSubscribed||activeTab==="overview")&&activeTab!=="payment"&&activeTab!=="approvals"&&(feedError||overview.freshnessStatus==="STALE")&&<div role="status" className="rounded-xl bg-amber-950 text-amber-100 text-sm p-3 mb-3">Data may be out of date. Check the session date before using these figures.</div>}
         {/* Unsubscribed / Unauthenticated Paywall: only Market Overview and Payment Gateway are accessible without active subscription */}
         {!isSubscribed && activeTab !== 'overview' && activeTab !== 'payment' ? (
           <SubscriptionLockView
@@ -593,6 +593,13 @@ export default function App() {
             onOpenAuth={() => setIsAuthModalOpen(true)}
             onOpenPayment={playMode?()=>setActiveTab("overview"):()=>setActiveTab("payment")}
           />
+        ) : demo && !["payment","approvals","schedule"].includes(activeTab) ? (
+          <section role="status" className="rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 p-6">
+            {isInitialFeedLoading?<><p>{language==="bn"?"বাজারের তথ্য লোড হচ্ছে…":"Loading market data…"}</p><div className="h-1.5 mt-4 bg-cyan-600 animate-pulse rounded-full"/></>:<>
+              <h2>{language==="bn"?"বাজারের তথ্য এখন পাওয়া যাচ্ছে না":"Market data is unavailable"}</h2>
+              <button className="mt-3 px-4 py-3 rounded-xl bg-cyan-300 text-slate-950" onClick={()=>location.reload()}>{language==="bn"?"আবার চেষ্টা করুন":"Try again"}</button>
+            </>}
+          </section>
         ) : (
           <>
             {activeTab === 'overview' && (
