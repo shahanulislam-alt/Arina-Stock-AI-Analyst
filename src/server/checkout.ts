@@ -288,6 +288,14 @@ export async function checkout(req: Request, c: Config, send = fetch) {
             "SELECT name,email,amount,months,reference FROM passes WHERE state='requested' ORDER BY created LIMIT 100",
           )
           .all();
+        const members = await db!
+          .prepare(
+            `SELECT reference,name,email,amount,months,reviewedAt,expires,
+                    accountId IS NOT NULL AS linked, expires>unixepoch()*1000 AS active
+             FROM passes WHERE state='approved'
+             ORDER BY active DESC, reviewedAt DESC, reference`,
+          )
+          .all();
         const pending = await db!
           .prepare(
             "SELECT id,reference,amount,months,trx,name,email,created FROM passes WHERE state='pending' ORDER BY created LIMIT 100",
@@ -295,6 +303,7 @@ export async function checkout(req: Request, c: Config, send = fetch) {
           .all();
         return reply({
           results: pending.results,
+          members: members.results,
           summary,
           requests: requests.results,
         });

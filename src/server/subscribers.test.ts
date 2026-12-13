@@ -74,6 +74,7 @@ test("subscriber signup, membership approval, logout and sign-in on another devi
   assert.equal(saved.state, "requested");
   assert.equal(saved.expires, 0);
   const queue = await (await call("checkout/queue", owner, {})).json();
+  assert.deepEqual(queue.members, []);
   assert.equal(queue.summary.waiting, 1);
   assert.equal(queue.results.length, 0);
   assert.equal(
@@ -107,6 +108,14 @@ test("subscriber signup, membership approval, logout and sign-in on another devi
   assert.equal(row.email, "test@example.org");
   assert.equal((await call("checkout/approve", admin, row)).status, 200);
   const metrics = await (await call("checkout/queue", owner, {})).json();
+  assert.equal(metrics.results.length, 0);
+  assert.equal(metrics.members.length, 1);
+  assert.equal(metrics.members[0].email, "test@example.org");
+  assert.equal(metrics.members[0].active, 1);
+  assert.equal(metrics.members[0].linked, 1);
+  assert.equal(metrics.members[0].expires, await status(auth));
+  assert.equal(metrics.members[0].trx, undefined);
+  assert.equal((await call("checkout/queue", auth, {})).status, 403);
   assert.equal(metrics.summary.active, 1);
   assert.equal(metrics.summary.approved, 300);
   assert.equal(metrics.summary.waiting, 0);

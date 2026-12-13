@@ -460,7 +460,45 @@ type Receipt = {
   email: string;
   created: number;
 };
+type ApprovedMember = Pick<Receipt, "reference" | "name" | "email" | "months" | "amount"> & {
+  reviewedAt: number | null;
+  expires: number;
+  active: number;
+  linked: number;
+};
+const dhakaTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short",
+});
+function MemberCard({ member: m }: { member: ApprovedMember }) {
+  return (
+    <article className="rounded-lg border border-slate-700 bg-slate-950 p-4 break-words text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong className="text-base">{m.name}</strong>
+        <span className={m.active ? "text-emerald-300" : "text-slate-400"}>
+          {m.active ? "Active" : "Expired"}
+        </span>
+      </div>
+      <p className="text-cyan-200">{m.email}</p>
+      <p className="my-2">
+        {m.amount ? `৳${m.amount} · ${m.months} month${m.months === 1 ? "" : "s"}` : `Trial · ${m.months} days`}
+        {" · "}{m.linked ? "Registered account" : "Private pass"}
+      </p>
+      <p>Approved · {m.reviewedAt ? dhakaTime.format(m.reviewedAt) : "Unknown"}</p>
+      <p>{m.active ? "Expires" : "Expired"} · {dhakaTime.format(m.expires)}</p>
+      <p className="mt-2 text-slate-400">Reference {m.reference}</p>
+    </article>
+  );
+}
 export function Review() {
+  const [members, setMembers] = useState<ApprovedMember[]>([]);
+  const [search, setSearch] = useState("");
+  const visible = members.filter(m =>
+    [m.name, m.email, m.reference].some(value =>
+      value.toLowerCase().includes(search.trim().toLowerCase())
+    )
+  );
+  const activeMembers = visible.filter(m => m.active);
+  const expired = visible.filter(m => !m.active);
   const [rows, set] = useState<Receipt[]>([]),
     [summary, stats] = useState<{
       active: number;
@@ -488,6 +526,7 @@ export function Review() {
         await paymentSession(action, row);
       }
       const data = await paymentSession("queue");
+      setMembers(data.members || []);
       set(data.results);
       stats(data.summary);
       waiting(data.requests || []);
@@ -497,6 +536,10 @@ export function Review() {
           : "No pending requests.",
       );
     } catch {
+      setMembers([]);
+      set([]);
+      waiting([]);
+      stats(undefined);
       note(
         "Could not complete review. Check your admin session and whether the transaction was already used.",
       );
@@ -534,6 +577,34 @@ export function Review() {
           </details>
         </div>
       )}
+      {summary && (
+        <section className="border-t border-slate-700 pt-4 space-y-3">
+          <h3 className="font-semibold text-lg">Approved members</h3>
+          <p className="text-sm text-slate-300">All times in Dhaka · Email addresses are unverified</p>
+          <input
+            type="search"
+            aria-label="Search approved members"
+            placeholder="Name, email or reference"
+            className="w-full rounded-lg border border-slate-600 bg-slate-950 p-3"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+          <h4>Active memberships · {activeMembers.length}</h4>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {activeMembers.map(m => <MemberCard key={m.reference} member={m} />)}
+          </div>
+          {!visible.length && <p>{search ? "No matching memberships." : "No approved memberships yet."}</p>}
+          {expired.length > 0 && (
+            <details>
+              <summary className="cursor-pointer">Expired memberships · {expired.length}</summary>
+              <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                {expired.map(m => <MemberCard key={m.reference} member={m} />)}
+              </div>
+            </details>
+          )}
+        </section>
+      )}
+      <h3 className="border-t border-slate-700 pt-4 font-semibold">Pending reviews</h3>
       <p>{msg}</p>
       <button className="underline" onClick={() => load()}>
         Refresh
