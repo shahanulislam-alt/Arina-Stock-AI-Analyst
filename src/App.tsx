@@ -123,7 +123,16 @@ export default function App() {
 
   // User Authentication State
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => getCurrentUser());
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [entryMode] = useState(() => new URLSearchParams(location.search).get("auth"));
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(
+    !currentUser && (entryMode === "signup" || entryMode === "signin")
+  );
+  useEffect(() => {
+    if (!entryMode) return;
+    const url = new URL(location.href);
+    url.searchParams.delete("auth");
+    history.replaceState(history.state, "", url);
+  }, [entryMode]);
   useEffect(()=>{
     if(!currentUser||!isOwnerEmail(currentUser.email))return;
     let active=true;
@@ -846,6 +855,7 @@ export default function App() {
       />
 
       <AuthModal
+        initialTab={entryMode === "signup" ? "signup" : "signin"}
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}
