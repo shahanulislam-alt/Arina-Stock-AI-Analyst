@@ -111,7 +111,7 @@ export const SubscriptionLockView: React.FC<SubscriptionLockViewProps> = ({
             className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm shadow-xl shadow-amber-500/20 transition-all transform hover:-translate-y-0.5"
           >
             <Smartphone className="w-4 h-4" />
-            <span>Subscribe Now (bKash / Nagad / Rocket)</span>
+            <span>View membership</span>
             <ArrowRight className="w-4 h-4" />
           </button>
 
@@ -131,7 +131,7 @@ export const SubscriptionLockView: React.FC<SubscriptionLockViewProps> = ({
         <div className="mt-8 pt-6 border-t border-slate-800/80 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400">
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            Instant Activation via TrxID
+            Verified checkout
           </span>
           <span className="flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5 text-cyan-400" />
@@ -139,7 +139,7 @@ export const SubscriptionLockView: React.FC<SubscriptionLockViewProps> = ({
           </span>
           <span className="flex items-center gap-1.5">
             <Smartphone className="w-3.5 h-3.5 text-amber-400" />
-            Personal Agent 01913509446
+            Support only · 01913509446
           </span>
         </div>
       </div>

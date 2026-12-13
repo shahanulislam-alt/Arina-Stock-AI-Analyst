@@ -128,8 +128,8 @@ export const TRANSLATIONS: Translations = {
     bn: 'দীর্ঘমেয়াদী (৩ ও ৬ মাস)',
   },
   tabPayment: {
-    en: 'Payment Site (bKash & Card)',
-    bn: 'পেমেন্ট পোর্টাল (বিকাশ ও কার্ড)',
+    en: 'Membership',
+    bn: 'সদস্যতা',
   },
   tabApprovals: {
     en: 'Subscription Approval Desk',

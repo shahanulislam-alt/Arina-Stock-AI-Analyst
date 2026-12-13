@@ -29,6 +29,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (user: UserProfile, message: string) => void;
+  onMembership?:()=>void;
   initialTab?: 'signin' | 'signup';
 }
 
@@ -38,6 +39,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  onMembership,
   initialTab = 'signin',
 }) => {
   const [mode, setMode] = useState<AuthMode>(initialTab);
@@ -321,6 +323,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="button"
               onClick={() => {
+                if(onMembership){onMembership();return;}
                 setMode('signup');
                 setErrorMsg(null);
                 setSuccessMsg(null);
@@ -332,7 +335,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              Sign Up
+              Sign Up / Restore Pass
             </button>
           </div>
         )}
