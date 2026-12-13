@@ -59,14 +59,40 @@ test("subscriber signup, membership approval, logout and sign-in on another devi
     (await (await call("member/session", auth)).json()).user.email,
     "test@example.org",
   );
+  const reserve = () =>
+    call("checkout/start", auth, {
+      mode: "manual",
+      duration: "1",
+      interest: "yes",
+    });
+  const owner =
+    ADMIN_COOKIE +
+    "=" +
+    issueAdminSession("admin@arinaplatform.com", token, password);
+  assert.equal((await reserve()).status, 200);
+  const saved = await (await call("checkout/status", auth)).json();
+  assert.equal(saved.state, "requested");
+  assert.equal(saved.expires, 0);
+  const queue = await (await call("checkout/queue", owner, {})).json();
+  assert.equal(queue.summary.waiting, 1);
+  assert.equal(queue.results.length, 0);
   assert.equal(
     (
-      await call("checkout/start", auth, {
-        mode: "manual",
-        duration: "1",
-        trx: "TEST123456",
+      await call("checkout/approve", owner, {
+        id: saved.order,
+        amount: 300,
+        trx: null,
       })
     ).status,
+    409,
+  );
+  assert.equal(
+    (await call("checkout/cancel-interest", auth, { id: saved.order })).status,
+    200,
+  );
+  assert.equal((await reserve()).status, 200);
+  assert.equal(
+    (await call("checkout/submit", auth, { trx: "TEST123456" })).status,
     200,
   );
   const status = async (c: string) =>
@@ -80,6 +106,10 @@ test("subscriber signup, membership approval, logout and sign-in on another devi
     .results[0];
   assert.equal(row.email, "test@example.org");
   assert.equal((await call("checkout/approve", admin, row)).status, 200);
+  const metrics = await (await call("checkout/queue", owner, {})).json();
+  assert.equal(metrics.summary.active, 1);
+  assert.equal(metrics.summary.approved, 300);
+  assert.equal(metrics.summary.waiting, 0);
   assert.ok((await status(auth)) > Date.now());
   await call("member/logout", auth, {});
   assert.equal(await status(auth), 0);

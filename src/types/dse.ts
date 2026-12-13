@@ -286,6 +286,7 @@ export interface DseCompanyData {
 }
 
 export interface MarketOverviewData {
+  pulse?: ReturnType<typeof import('../server/marketPulse.js').marketPulse>;
   dsex: number;
   dsexChange: number;
   dsexChangePct: number;

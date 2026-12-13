@@ -602,12 +602,7 @@ python3 scripts/dse_live_scraper.py --url http://localhost:3000 --interval 60 --
             const lowPrice = lastCandle?.low ?? Math.min(t.currentPrice, openPrice);
             const closePrice = lastCandle?.close ?? t.currentPrice;
             const volume = lastCandle?.volume ?? 0;
-            const trades = stock.trades ?? Math.max(120, Math.round(volume / (t.currentPrice > 100 ? 300 : 1200)));
-            const buyRatio = stock.category === 'A' ? 0.58 : stock.category === 'B' ? 0.52 : 0.44;
-            const buyingTrades = stock.buyingTrades ?? Math.round(trades * buyRatio);
-            const sellingTrades = stock.sellingTrades ?? (trades - buyingTrades);
-            const buyPct = Math.round((buyingTrades / Math.max(1, trades)) * 100);
-            const sellPct = 100 - buyPct;
+            const trades = stock.trades;
 
             return (
               <div
@@ -692,29 +687,10 @@ python3 scripts/dse_live_scraper.py --url http://localhost:3000 --interval 60 --
                   </div>
                   <div className="pt-1.5 border-t border-slate-800/60">
                     <span className="text-[10px] text-slate-500 block">Trade</span>
-                    <span className="text-cyan-300">{trades.toLocaleString()}</span>
-                  </div>
-                  <div className="pt-1.5 border-t border-slate-800/60">
-                    <span className="text-[10px] text-slate-500 block">Buy Trade</span>
-                    <span className="text-emerald-400">{buyingTrades.toLocaleString()}</span>
-                  </div>
-                  <div className="pt-1.5 border-t border-slate-800/60">
-                    <span className="text-[10px] text-slate-500 block">Sell Trade</span>
-                    <span className="text-rose-400">{sellingTrades.toLocaleString()}</span>
+                    <span className="text-cyan-300">{trades?.toLocaleString() ?? "—"}</span>
                   </div>
                 </div>
 
-                {/* Buy vs Sell Order Queue Bar */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-mono">
-                    <span className="text-emerald-400 font-semibold">{buyPct}% Buying Trade</span>
-                    <span className="text-rose-400 font-semibold">{sellPct}% Selling Trade</span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-slate-800 flex overflow-hidden">
-                    <div className="bg-emerald-500 h-full transition-all" style={{ width: `${buyPct}%` }} />
-                    <div className="bg-rose-500 h-full transition-all" style={{ width: `${sellPct}%` }} />
-                  </div>
-                </div>
 
                 {/* Fundamentals & Technicals Badges */}
                 <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-mono text-slate-400 pt-1 border-t border-slate-800/70">
@@ -884,24 +860,6 @@ python3 scripts/dse_live_scraper.py --url http://localhost:3000 --interval 60 --
                   </div>
                 </th>
                 <th
-                  onClick={() => handleSort('buyingTrades')}
-                  className="py-3 px-3 cursor-pointer hover:text-white"
-                >
-                  <div className="flex items-center gap-1 font-mono">
-                    <span className="text-emerald-400">Buying Trade</span>
-                    <ArrowUpDown className="w-3 h-3" />
-                  </div>
-                </th>
-                <th
-                  onClick={() => handleSort('sellingTrades')}
-                  className="py-3 px-3 cursor-pointer hover:text-white"
-                >
-                  <div className="flex items-center gap-1 font-mono">
-                    <span className="text-rose-400">Selling Trade</span>
-                    <ArrowUpDown className="w-3 h-3" />
-                  </div>
-                </th>
-                <th
                   onClick={() => handleSort('turnover')}
                   className="py-3 px-3 cursor-pointer hover:text-white"
                 >
@@ -990,13 +948,7 @@ python3 scripts/dse_live_scraper.py --url http://localhost:3000 --interval 60 --
                   const lowPrice = lastCandle?.low ?? Math.min(openPrice, t.currentPrice);
                   const closePrice = lastCandle?.close ?? t.currentPrice;
                   const sessionVolume = lastCandle?.volume ?? 0;
-                  const tradeCount = stock.trades ?? (sessionVolume > 0 ? Math.max(1, Math.round(sessionVolume / 1200)) : 0);
-                  const buyTrades = stock.buyingTrades ?? Math.round(tradeCount * (isPositive ? 0.58 : 0.44));
-                  const sellTrades = stock.sellingTrades ?? Math.max(0, tradeCount - buyTrades);
-                  const buyQty = stock.buyingQty ?? Math.round(sessionVolume * (isPositive ? 0.58 : 0.44));
-                  const sellQty = stock.sellingQty ?? Math.max(0, sessionVolume - buyQty);
-                  const buyPct = tradeCount > 0 ? Math.round((buyTrades / tradeCount) * 100) : 50;
-                  const sellPct = 100 - buyPct;
+                  const tradeCount = stock.trades;
 
                   return (
                     <tr
@@ -1092,32 +1044,9 @@ python3 scripts/dse_live_scraper.py --url http://localhost:3000 --interval 60 --
 
                       {/* 13. Trade */}
                       <td className="py-2.5 px-3 font-mono font-semibold text-white">
-                        {(tradeCount).toLocaleString()}
+                        {tradeCount?.toLocaleString() ?? "—"}
                       </td>
 
-                      {/* 14. Buying Trade */}
-                      <td className="py-2.5 px-3 font-mono">
-                        <div className="flex flex-col">
-                          <span className="text-emerald-400 font-bold">
-                            {buyTrades.toLocaleString()} ({buyPct}%)
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            {(buyQty / 1000).toFixed(0)}K shares
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* 15. Selling Trade */}
-                      <td className="py-2.5 px-3 font-mono">
-                        <div className="flex flex-col">
-                          <span className="text-rose-400 font-bold">
-                            {sellTrades.toLocaleString()} ({sellPct}%)
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            {(sellQty / 1000).toFixed(0)}K shares
-                          </span>
-                        </div>
-                      </td>
 
                       {/* 16. Turnover */}
                       <td className="py-2.5 px-3 text-slate-300 text-[11px] font-mono">

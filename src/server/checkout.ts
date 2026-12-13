@@ -233,6 +233,15 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         return reply({}, 404);
       return reply({}, 200, session(body.key));
     }
+    if (manual && action === "cancel-interest" && account) {
+      const result = await db!
+        .prepare(
+          "DELETE FROM passes WHERE accountId=? AND state='requested' AND trx IS NULL AND id=?",
+        )
+        .bind(account.id, String(body.id))
+        .run();
+      return reply({}, result.meta.changes ? 200 : 409);
+    }
     if (manual && action === "submit") {
       if (
         (!account && !validKey.test(current)) ||
@@ -242,7 +251,7 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         return reply({}, 400);
       const r = await db!
         .prepare(
-          "UPDATE passes SET trx=?,state='pending' WHERE id=? AND amount>0 AND state IN ('new','rejected')",
+          "UPDATE passes SET trx=?,state='pending' WHERE id=? AND amount>0 AND state IN ('new','rejected','requested')",
         )
         .bind(
           body.trx.trim().toUpperCase(),
@@ -258,14 +267,38 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         c.ADMIN_LOGIN_PASSWORD,
       );
       if (!admin) return reply({}, 403);
-      if (action === "queue")
-        return reply(
-          await db!
-            .prepare(
-              "SELECT id,reference,amount,months,trx,name,email,created FROM passes WHERE state='pending' ORDER BY created LIMIT 100",
-            )
-            .all(),
-        );
+      if (action === "queue") {
+        const now = Date.now();
+        const dhaka = new Date(now + 21600000);
+        const start =
+          Date.UTC(dhaka.getUTCFullYear(), dhaka.getUTCMonth(), 1) - 21600000;
+        const summary = await db!
+          .prepare(
+            `SELECT
+          COUNT(CASE WHEN state='approved' AND amount>0 AND expires>? THEN 1 END) AS active,
+          COUNT(CASE WHEN state='approved' AND amount>0 AND expires>? AND expires<=? THEN 1 END) AS expiring,
+          COALESCE(SUM(CASE WHEN state='approved' AND reviewedAt>=? THEN amount ELSE 0 END),0) AS approved,
+          COUNT(CASE WHEN state='requested' THEN 1 END) AS waiting
+          FROM passes`,
+          )
+          .bind(now, now, now + 604800000, start)
+          .first();
+        const requests = await db!
+          .prepare(
+            "SELECT name,email,amount,months,reference FROM passes WHERE state='requested' ORDER BY created LIMIT 100",
+          )
+          .all();
+        const pending = await db!
+          .prepare(
+            "SELECT id,reference,amount,months,trx,name,email,created FROM passes WHERE state='pending' ORDER BY created LIMIT 100",
+          )
+          .all();
+        return reply({
+          results: pending.results,
+          summary,
+          requests: requests.results,
+        });
+      }
       const row = await read(body.id);
       if (
         row?.state !== "pending" ||
@@ -335,7 +368,9 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         receiptsOnly && typeof body.trx === "string"
           ? body.trx.trim().toUpperCase()
           : null;
-      if (receiptsOnly && (!trx || !/^[A-Z0-9]{8,20}$/.test(trx)))
+      const interest =
+        receiptsOnly && !!account && body.interest === "yes" && !trx;
+      if (receiptsOnly && !interest && (!trx || !/^[A-Z0-9]{8,20}$/.test(trx)))
         return reply({}, 400);
       const reference = id.slice(0, 10).toUpperCase();
       await db!
@@ -350,7 +385,7 @@ export async function checkout(req: Request, c: Config, send = fetch) {
           Date.now(),
           name,
           email,
-          trial || receiptsOnly ? "pending" : "new",
+          interest ? "requested" : trial || receiptsOnly ? "pending" : "new",
           trx,
           account?.id ?? null,
         )

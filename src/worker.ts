@@ -1,3 +1,4 @@
+import {withCloses} from './server/marketPulse.js';
 import {subscribers} from "./server/subscribers.js";
 import {checkout} from './server/checkout.js';
 /**
@@ -53,7 +54,7 @@ function init() {
       const app = await import('./server/app.js');
       app.app.listen(PORT);
       runtimeHooks.persistSnapshot = async (snapshot: LiveSnapshot) => {
-        await env.STATE.put(KEY_SNAPSHOT, JSON.stringify(snapshot));
+        await saveSnapshot(snapshot);
         await env.STATE.put(KEY_STATUS, JSON.stringify({ lastSuccessAt: snapshot.fetchedAtBst, lastError: null } satisfies FeedStatus));
       };
       return { app, handler: httpServerHandler({ port: PORT }) };
@@ -73,6 +74,12 @@ async function readJson<T>(key: string): Promise<T | null> {
     console.warn(`[Worker] KV read failed for ${key}:`, (e as Error)?.message);
     return null;
   }
+}
+
+async function saveSnapshot(snapshot:LiveSnapshot) {
+  const raw=await env.STATE.get(KEY_SNAPSHOT);
+  const stored=withCloses(snapshot,raw?JSON.parse(raw):null);
+  await env.STATE.put(KEY_SNAPSHOT, JSON.stringify(stored));
 }
 
 /** Bring this instance's in-memory data up to date with what the scheduled job stored in KV. */
@@ -106,7 +113,7 @@ async function hydrate(app: AppModule): Promise<void> {
 async function bootstrapSnapshot(app: AppModule): Promise<void> {
   try {
     const snapshot = await fetchLiveSnapshot();
-    await env.STATE.put(KEY_SNAPSHOT, JSON.stringify(snapshot));
+    await saveSnapshot(snapshot);
     await env.STATE.put(KEY_STATUS, JSON.stringify({ lastSuccessAt: snapshot.fetchedAtBst, lastError: null } satisfies FeedStatus));
     app.applySnapshotFromWorker(snapshot);
     appliedSnapshotIso = snapshot.fetchedAtIso;
@@ -153,7 +160,7 @@ export default {
   async scheduled(): Promise<void> {
     try {
       const snapshot = await fetchLiveSnapshot();
-      await env.STATE.put(KEY_SNAPSHOT, JSON.stringify(snapshot));
+      await saveSnapshot(snapshot);
       await env.STATE.put(
         KEY_STATUS,
         JSON.stringify({ lastSuccessAt: snapshot.fetchedAtBst, lastError: null } satisfies FeedStatus),

@@ -281,7 +281,7 @@ export const MarketOverviewView: React.FC<MarketOverviewViewProps> = ({
               onClick={() => onNavigateTab('scanner')}
               className="text-xs text-slate-400 hover:text-cyan-300 font-medium transition"
             >
-              Open Full Company Scanner ({companies.length} Listed Equities) →
+              Open Full Company Scanner ({companies.length} Matched Quotes) →
             </button>
           </div>
         </div>

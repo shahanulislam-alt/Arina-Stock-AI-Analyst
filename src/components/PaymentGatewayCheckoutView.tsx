@@ -65,6 +65,7 @@ export function PaymentGatewayCheckoutView({
 }) {
   const [next, setNext] = useState<{ key: string; url: string }>(),
     [error, setError] = useState(""),
+    [receipt, showReceipt] = useState(false),
     [busy, setBusy] = useState(false);
   if (owner)
     return p?.manual ? (
@@ -186,6 +187,34 @@ export function PaymentGatewayCheckoutView({
                     className="space-y-3"
                     onSubmit={(e) => submit(e, "submit")}
                   >
+                    {p.state === "requested" && (
+                      <div className="space-y-2">
+                        <p>
+                          Plan saved · ৳{p.amount} · Reference {p.reference}. No
+                          payment received. Access starts only after receipt
+                          verification.
+                        </p>
+                        <button
+                          type="button"
+                          className="underline"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await paymentSession("cancel-interest", {
+                                id: p.order,
+                              });
+                              location.reload();
+                            } catch {
+                              setError("Please refresh and try again.");
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          Cancel request or change plan
+                        </button>
+                      </div>
+                    )}
                     {p.state === "rejected" ? (
                       <p>
                         Receipt could not be confirmed. Check your transaction
@@ -293,7 +322,16 @@ export function PaymentGatewayCheckoutView({
                             required
                             defaultChecked={plan.months === 1}
                           />
-                          {plan.label}
+                          <span>
+                            {plan.label}
+                            {plan.months > 1 && (
+                              <small className="block text-emerald-300">
+                                Save ৳
+                                {plans[0].amount * plan.months - plan.amount} vs
+                                monthly
+                              </small>
+                            )}
+                          </span>
                           <strong className="ml-auto">
                             ৳{plan.amount.toLocaleString("en-BD")}
                           </strong>
@@ -315,7 +353,26 @@ export function PaymentGatewayCheckoutView({
                       </>
                     )}
                   </p>
-                  {p.receiptsOnly && (
+                  {p.receiptsOnly && p.accountId && (
+                    <>
+                      <p className="text-amber-200">
+                        New payments are paused. Save your plan for the owner to
+                        review. No charge or access until payment is verified.
+                      </p>
+                      <label className="flex items-center gap-2 py-2">
+                        <input
+                          type="checkbox"
+                          checked={receipt}
+                          onChange={(e) => showReceipt(e.target.checked)}
+                        />
+                        I already have a bKash receipt
+                      </label>
+                      {!receipt && (
+                        <input type="hidden" name="interest" value="yes" />
+                      )}
+                    </>
+                  )}
+                  {p.receiptsOnly && (receipt || !p.accountId) && (
                     <label className="block font-semibold">
                       bKash Payment Transaction ID (TrxID)
                       <input
@@ -337,7 +394,9 @@ export function PaymentGatewayCheckoutView({
                     {p.trialDays
                       ? "Request trial access"
                       : p.receiptsOnly
-                        ? "Submit to Admin for Approval"
+                        ? p.accountId && !receipt
+                          ? "Save plan · No charge"
+                          : "Submit receipt for approval"
                         : "Prepare payment"}
                   </button>
                 </form>
@@ -403,6 +462,15 @@ type Receipt = {
 };
 export function Review() {
   const [rows, set] = useState<Receipt[]>([]),
+    [summary, stats] = useState<{
+      active: number;
+      expiring: number;
+      approved: number;
+      waiting: number;
+    }>(),
+    [requests, waiting] = useState<
+      Pick<Receipt, "name" | "email" | "amount" | "months" | "reference">[]
+    >([]),
     [msg, note] = useState("Loading receipts…");
   async function load(action = "queue", row?: Receipt) {
     try {
@@ -421,6 +489,8 @@ export function Review() {
       }
       const data = await paymentSession("queue");
       set(data.results);
+      stats(data.summary);
+      waiting(data.requests || []);
       note(
         data.results.length
           ? "Verify paid requests against your bKash business statement. Trial requests require no payment."
@@ -440,6 +510,30 @@ export function Review() {
   return (
     <section className="rounded-xl bg-slate-900 text-white p-6 space-y-4">
       <h2>Membership requests</h2>
+      {summary && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <p>Active paid passes · {summary.active}</p>
+          <p>Expiring in 7 days · {summary.expiring}</p>
+          <p>
+            Approved this month · ৳{summary.approved.toLocaleString("en-BD")}
+          </p>
+          <details>
+            <summary className="cursor-pointer">
+              Unpaid plan requests · {summary.waiting}
+            </summary>
+            <p>
+              Oldest 100 shown. Email addresses are unverified. A receipt is
+              required before approval.
+            </p>
+            {requests.map((r) => (
+              <p className="break-words py-2" key={r.reference}>
+                {r.name} · {r.email} · {r.months} mo · ৳{r.amount} ·{" "}
+                {r.reference}
+              </p>
+            ))}
+          </details>
+        </div>
+      )}
       <p>{msg}</p>
       <button className="underline" onClick={() => load()}>
         Refresh

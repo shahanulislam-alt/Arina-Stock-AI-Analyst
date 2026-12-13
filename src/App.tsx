@@ -1,3 +1,4 @@
+import {MarketPulse} from './components/MarketPulse.js';
 import {playMode} from './platform.js';
 import { adminFetch, lockAdminApi, adminSessionActive } from './utils/adminApi.js';
 import React, { useState, useEffect, useRef } from 'react';
@@ -136,7 +137,7 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [isInitialFeedLoading, setIsInitialFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const macdAlerts = useMacdAlerts(overview.dataSource==="SEED_BENCHMARK"?[]:companies, {isLoading:isInitialFeedLoading || isSyncing, feedError:feedError ?? overview.feedError ?? null, marketDate:overview.marketDate ?? null});
+  const macdAlerts = useMacdAlerts(overview.freshnessStatus==="STALE"||overview.dataSource==="SEED_BENCHMARK"?[]:companies, {isLoading:isInitialFeedLoading || isSyncing, feedError:feedError ?? overview.feedError ?? null, marketDate:overview.marketDate ?? null});
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
 
@@ -603,12 +604,13 @@ export default function App() {
         ) : (
           <>
             {activeTab === 'overview' && (
+              <><MarketPulse overview={overview} failed={!!feedError} bn={language==="bn"} select={handleSelectStock}/>
               <MarketOverviewView
                 overview={overview}
                 companies={companies}
                 onSelectStock={handleSelectStock}
                 onNavigateTab={(tab) => setActiveTab(tab as TabType)}
-              />
+              /></>
             )}
 
             {activeTab === 'candlestick' && (

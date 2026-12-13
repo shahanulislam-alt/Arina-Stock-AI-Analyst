@@ -1,3 +1,4 @@
+import {type StoredSnapshot,checkSnapshot,marketPulse,staleSnapshot} from './marketPulse.js';
 import express, { Request, Response } from 'express';
 import http from 'http';
 import fs from 'fs';
@@ -44,7 +45,7 @@ import {
   MIN_EXPECTED_QUOTES,
   LiveQuote,
   LiveSnapshot,
-  isPlausibleSessionDate,
+
 } from './dseLiveFeed.js';
 import { isCloudflareWorker, runtimeHooks } from './runtime.js';
 import { classifyFeedHealth } from './feedHealth.js';
@@ -290,6 +291,15 @@ const CODE_ALIASES: Record<string, string> = {
 let isFetchInFlight = false;
 let inFlightFetchPromise: Promise<LiveSnapshot> | null = null;
 let lastSuccessfulFetchTimestamp: string | null = null;
+let matchedCompanies: DseCompanyData[]=[];
+function currentOverview():MarketOverviewData {
+  if(marketOverview.dataSource==="CSV_XLSX_IMPORT")return marketOverview;
+  if(!lastSnapshot)return {...marketOverview,dataSource:'SEED_BENCHMARK',freshnessStatus:'STALE'};
+  if(staleSnapshot(lastSnapshot.summary.marketDate!,lastSnapshot.fetchedAtIso,marketOverview.marketStatus==='OPEN',getDseSessionStatus().isContinuousSession)){
+    return {...marketOverview,freshnessStatus:'STALE',feedError:'Snapshot outside the live refresh window.'};
+  }
+  return marketOverview;
+}
 let lastSnapshot: LiveSnapshot | null = null;
 let lastFetchAttemptMs = 0;
 let lastFetchError: string | null = null;
@@ -364,17 +374,14 @@ function markFeedFailure(err: unknown): void {
  * Apply a real snapshot to the in-memory dataset and rebuild the market overview.
  * Every figure written here comes from DSE (or is a plain difference/sum of DSE figures).
  */
-function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
+function applySnapshot(snapshot: StoredSnapshot): { updatedCount: number } {
   const sessionDate = snapshot.summary.marketDate;
-  if (!sessionDate || !isPlausibleSessionDate(sessionDate,new Date(snapshot.fetchedAtIso))) {
-    markFeedFailure(new Error('Snapshot session date unverified; no candles were written.'));
+  try { checkSnapshot(snapshot,lastSnapshot); } catch(e) {
+    markFeedFailure(e as Error);
     return {updatedCount:0};
   }
-  // KV is eventually consistent: a late read must not roll back an already applied session.
-  if (lastSnapshot && (sessionDate < (lastSnapshot.summary.marketDate ?? '') ||
-      Date.parse(snapshot.fetchedAtIso) < Date.parse(lastSnapshot.fetchedAtIso))) {
-    return {updatedCount:0};
-  }
+  if(!sessionDate)return {updatedCount:0};
+  const rows: {company:DseCompanyData,quote:LiveQuote}[]=[];
   const nowBst = snapshot.fetchedAtBst;
   const quoteMap = new Map<string, LiveQuote>(snapshot.quotes.map((q) => [q.code, q]));
 
@@ -386,6 +393,12 @@ function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
     const quote = quoteMap.get(code) || (alias ? quoteMap.get(alias) : undefined);
     if (!quote || !(quote.ltp > 0)) continue;
 
+    for(const [date,bars] of Object.entries(snapshot.priorCloses||{})){
+      const bar=bars[quote.code];
+      if(date>=sessionDate||!bar||company.ohlcvHistory.some(b=>b.date===date&&b.archived))continue;
+      company.ohlcvHistory=company.ohlcvHistory.filter(b=>b.date!==date).concat(bar).sort((a,b)=>a.date.localeCompare(b.date));
+    }
+    rows.push({company,quote});
     updatedCount++;
     const phase = marketStatusFromPhase(snapshot.marketPhase, getDseSessionStatus(new Date(snapshot.fetchedAtIso)).isContinuousSession ? 'OPEN' : 'CLOSED');
     const merged = mergeSnapshotCandle(company.ohlcvHistory, sessionDate, quote, phase === 'CLOSED' || phase === 'POST_CLOSE');
@@ -393,13 +406,9 @@ function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
     // Do not calculate today's display indicators from a later archived session when KV is delayed.
     const sessionHistory = company.ohlcvHistory.filter(b => b.date <= sessionDate);
 
-    if (typeof quote.trades === 'number') {
-      company.trades = quote.trades;
-      // DSE does not publish the buy/sell split. This is an ESTIMATE from price direction only.
-      const buyRatio = quote.changePct > 0 ? 0.60 : quote.changePct < 0 ? 0.40 : 0.50;
-      company.buyingTrades = Math.round(quote.trades * buyRatio);
-      company.sellingTrades = Math.max(0, quote.trades - company.buyingTrades);
-    }
+    company.trades = quote.trades;
+    delete company.buyingTrades;
+    delete company.sellingTrades;
 
     if (!sessionHistory.length) continue;
     company.technicals = evaluateTechnicals(sessionHistory);
@@ -442,7 +451,9 @@ function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
   historicalPriceDb.saveToDisk();
 
   const session = getDseSessionStatus();
-  marketOverview = buildMarketOverview(dseCompanies, snapshot.summary);
+  matchedCompanies=rows.map(r=>r.company);
+  marketOverview = buildMarketOverview(matchedCompanies, snapshot.summary);
+  marketOverview.pulse=marketPulse(sessionDate,rows,dseCompanies.length);
   // DSE's own phase wins; the clock-based schedule is only the fallback.
   const marketStatus = marketStatusFromPhase(snapshot.marketPhase, session.isContinuousSession ? 'OPEN' : 'CLOSED');
   const isLive = marketStatus === 'OPEN';
@@ -529,7 +540,7 @@ async function executeMarketUpdateTick(isManualForce = false) {
 
   if (!shouldFetch) {
     broadcastSse('market-tick', {
-      overview: marketOverview,
+      overview: currentOverview(),
       sessionStatus: currentProviderStatus,
       message: activeProviderMessage,
       nowBst: session.nowBst,
@@ -545,7 +556,7 @@ async function executeMarketUpdateTick(isManualForce = false) {
     const { updatedCount } = applySnapshot(snapshot);
 
     broadcastSse('market-tick', {
-      overview: marketOverview,
+      overview: currentOverview(),
       companiesCount: updatedCount,
       sessionStatus: currentProviderStatus,
       message: activeProviderMessage,
@@ -557,7 +568,7 @@ async function executeMarketUpdateTick(isManualForce = false) {
   } catch (err: unknown) {
     markFeedFailure(err);
     broadcastSse('market-tick', {
-      overview: marketOverview,
+      overview: currentOverview(),
       sessionStatus: currentProviderStatus,
       message: activeProviderMessage,
       nowBst: session.nowBst,
@@ -644,7 +655,7 @@ app.get('/api/dse/stream', (req: Request, res: Response) => {
   // Send initial event
   // The badge reflects the state of the DATA (live / last session / stale), not just the clock.
   const initData = {
-    overview: marketOverview,
+    overview: currentOverview(),
     sessionStatus: currentProviderStatus,
     message: activeProviderMessage || session.message,
     nowBst: session.nowBst,
@@ -737,12 +748,12 @@ app.post('/api/dse/schedule-config', (req: Request, res: Response) => {
  * Returns current dataset & market overview
  */
 app.get('/api/dse/data', (_req: Request, res: Response) => {
-  res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+  res.setHeader('Cache-Control', 'public, max-age=15');
   res.json({
     success: true,
-    overview: marketOverview,
-    companies: dseCompanies,
-    totalCount: dseCompanies.length,
+    overview: currentOverview(),
+    companies: matchedCompanies,
+    totalCount: matchedCompanies.length,
     timestamp: new Date().toISOString(),
   });
 });
@@ -773,11 +784,12 @@ app.post('/api/dse/sync-live', async (_req: Request, res: Response) => {
   try {
     const snapshot = await fetchLiveDseSnapshot();
     const { updatedCount } = applySnapshot(snapshot);
+    if(!updatedCount)throw Error("DSE snapshot rejected");
     // On Cloudflare: share the fresh snapshot with other Worker instances via KV.
     await runtimeHooks.persistSnapshot?.(snapshot).catch((e) => console.warn('[Sync] persist failed:', e?.message || e));
     const session = getDseSessionStatus();
     broadcastSse('market-tick', {
-      overview: marketOverview,
+      overview: currentOverview(),
       companiesCount: updatedCount,
       sessionStatus: currentProviderStatus,
       message: `Manual sync completed: ${updatedCount} instruments refreshed from DSE.`,
@@ -789,8 +801,8 @@ app.post('/api/dse/sync-live', async (_req: Request, res: Response) => {
       success: true,
       source: marketOverview.dataSource,
       message: `Market is ${marketOverview.marketStatus}. Synchronized ${updatedCount} instruments from the official DSE feed.`,
-      overview: marketOverview,
-      companies: dseCompanies,
+      overview: currentOverview(),
+      companies: matchedCompanies,
       totalTrackedUpdated: updatedCount,
       totalMarketQuotes: snapshot.quotes.length,
       warnings: snapshot.warnings,
@@ -803,8 +815,8 @@ app.post('/api/dse/sync-live', async (_req: Request, res: Response) => {
       source: marketOverview.dataSource,
       message: activeProviderMessage,
       error: lastFetchError,
-      overview: marketOverview,
-      companies: dseCompanies,
+      overview: currentOverview(),
+      companies: matchedCompanies,
     });
   }
 });
@@ -1042,6 +1054,7 @@ app.post('/api/dse/feed-live-quotes', async (req: Request, res: Response) => {
   }
 
   const { updatedCount } = applySnapshot(snapshot);
+  if(!updatedCount)return res.status(422).json({success:false,message:"DSE snapshot rejected"});
   await runtimeHooks.persistSnapshot?.(snapshot).catch((e) => console.warn('[Feed] persist failed:', e?.message || e));
 
   res.json({
@@ -1050,7 +1063,7 @@ app.post('/api/dse/feed-live-quotes', async (req: Request, res: Response) => {
     updatedCount,
     totalReceived: body.quotes.length,
     timestamp: marketOverview.dataTimestampBst,
-    overview: marketOverview,
+    overview: currentOverview(),
   });
 });
 
@@ -1605,6 +1618,7 @@ app.post('/api/dse/upload-csv', (req: Request, res: Response) => {
     });
   }
 
+  matchedCompanies = result.importedCompanies;
   dseCompanies = result.importedCompanies;
   marketOverview = buildMarketOverview(dseCompanies);
   marketOverview.dataSource = 'CSV_XLSX_IMPORT';
@@ -1615,7 +1629,7 @@ app.post('/api/dse/upload-csv', (req: Request, res: Response) => {
     success: true,
     message: `Successfully imported ${result.importedCompanies.length} companies from CSV.`,
     companiesCount: result.importedCompanies.length,
-    overview: marketOverview,
+    overview: currentOverview(),
   });
 });
 
@@ -2991,7 +3005,7 @@ app.post('/api/notifications/clear-history', (_req: Request, res: Response) => {
 app.get('/api/health', (_req: Request, res: Response) => {
   const bstTime = new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }) + ' BST';
   res.json({
-    status: classifyFeedHealth(Boolean(lastSnapshot), marketOverview.freshnessStatus, lastFetchError),
+    status: classifyFeedHealth(Boolean(lastSnapshot), currentOverview().freshnessStatus, lastFetchError),
     system: 'DSE Smart Analyst AI Production Terminal',
     serverUptimeSeconds: Math.floor(process.uptime()),
     serverTimeBst: bstTime,
@@ -3343,17 +3357,17 @@ app.post('/api/schedule/run', (_req: Request, res: Response) => {
     });
   }
 
-  // Recalculate indicators & scores
-  dseCompanies = buildSeedDatabase(dseCompanies[0]?.dataSource ?? 'SEED_BENCHMARK');
-  marketOverview = buildMarketOverview(dseCompanies);
-  marketOverview.dataTimestampBst = bstNow;
+  if(!lastSnapshot || currentOverview().freshnessStatus==="STALE")
+    return res.status(503).json({success:false,message:"Refresh DSE prices before running analysis."});
+  const {updatedCount}=applySnapshot(lastSnapshot);
+  if(!updatedCount)return res.status(503).json({success:false,message:"No matched DSE quotes."});
 
   scheduledRunsLog.unshift({
     timestampBst: bstNow,
     status: 'SUCCESS',
-    details: `11:00 AM First-Hour Cycle completed. ${dseCompanies.length} companies analyzed.`,
-    stocksCount: dseCompanies.length,
-    reportSentToTelegram: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+    details: `11:00 AM First-Hour Cycle completed. ${updatedCount} companies analyzed.`,
+    stocksCount: updatedCount,
+    reportSentToTelegram: false,
   });
 
   if (scheduledRunsLog.length > 20) scheduledRunsLog.pop();
@@ -3362,7 +3376,7 @@ app.post('/api/schedule/run', (_req: Request, res: Response) => {
     success: true,
     status: 'SUCCESS',
     message: 'Manual scheduled cycle executed successfully.',
-    overview: marketOverview,
+    overview: currentOverview(),
     lastRun: scheduledRunsLog[0],
   });
 });
