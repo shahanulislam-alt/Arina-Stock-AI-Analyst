@@ -187,6 +187,24 @@ test("manual receipts require admin review and cannot activate two passes", asyn
     if (duplicate) assert.equal((await call("reject", admin, row)).status, 200);
   }
   c.BKASH_BUSINESS_NUMBER = undefined;
+  const receipt = {
+    mode: "manual",
+    duration: "12",
+    name: "Member",
+    email: "member@example.org",
+  };
+  assert.equal((await call("start", "", receipt)).status, 400);
+  const sent = await call("start", "", { ...receipt, trx: "abc1234567" });
+  assert.equal(sent.status, 200);
+  const token = sent.headers.get("set-cookie")!.split(";")[0];
+  const pending = await (await call("status", token)).json();
+  assert.equal(pending.state, "pending");
+  assert.equal(pending.expires, 0);
+  const queued = (await (await call("queue", admin)).json()).results[0];
+  assert.equal(queued.trx, "ABC1234567");
+  assert.equal(queued.amount, 1900);
+  assert.equal((await call("approve", admin, queued)).status, 200);
+  assert.ok((await (await call("status", token)).json()).expires > Date.now());
   c.TRIAL_DAYS = "3";
   const signup = {
     mode: "manual",
