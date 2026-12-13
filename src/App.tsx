@@ -55,7 +55,7 @@ import { LongTermInvestmentView } from './components/LongTermInvestmentView.js';
 import { CandlestickTerminalView } from './components/CandlestickTerminalView.js';
 import { SubscriptionLockView } from './components/SubscriptionLockView.js';
 import { SubscriptionApprovalPanel } from './components/SubscriptionApprovalPanel.js';
-import { PaymentGatewayCheckoutView, usePlan } from './components/PaymentGatewayCheckoutView.js';
+import { PaymentGatewayCheckoutView, usePlan, Review, paymentSession } from './components/PaymentGatewayCheckoutView.js';
 import { DashboardAccountLinks, VerticalSidebarNav } from './components/VerticalSidebarNav.js';
 import { PredictiveSwingAnalyzerView } from './components/PredictiveSwingAnalyzerView.js';
 import { NextDayOlhcAnalyzerView } from './components/NextDayOlhcAnalyzerView.js';
@@ -419,7 +419,8 @@ export default function App() {
           const res = await adminFetch('/api/subscription/requests');
           const data = await res.json();
           if (data.success && typeof data.pendingCount === 'number') {
-            setPendingApprovalsCount(data.pendingCount);
+            const queue=plan?.manual?await paymentSession("queue").catch(()=>null):null;
+            if(!cancelled)setPendingApprovalsCount(data.pendingCount+(queue?.results?.length??0));
           }
         } catch (e) {
           // ignore
@@ -459,7 +460,7 @@ export default function App() {
     checkSubscriptions();
     const interval = setInterval(checkSubscriptions, 8000);
     return () => {cancelled=true;clearInterval(interval);};
-  }, [currentUser?.email, isOwner]);
+  }, [currentUser?.email, isOwner, plan?.manual]);
 
 
 
@@ -640,13 +641,15 @@ export default function App() {
             )}
 
             {activeTab === 'approvals' && (
+              <>
+              {plan?.manual && isOwner && <Review />}
               <SubscriptionApprovalPanel
                 currentUser={currentUser}
                 onRefreshUser={() => {
                   const refreshed = getCurrentUser();
                   setCurrentUser(refreshed);
                 }}
-              />
+              /></>
             )}
 
             {activeTab === 'orderbook' && (
@@ -856,6 +859,7 @@ export default function App() {
       />
 
       <AuthModal
+        onMembership={()=>{setIsAuthModalOpen(false);setActiveTab("payment");}}
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}

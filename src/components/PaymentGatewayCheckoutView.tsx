@@ -3,6 +3,8 @@ import React, { useState, useEffect } from "react";
 export type Plan = {
   enabled: boolean;
   manual?: boolean;
+  trialDays?: number;
+  trialOrder?: boolean;
   merchant?: string;
   reference?: string;
   state?: string;
@@ -121,8 +123,8 @@ export function PaymentGatewayCheckoutView({
           {next ? (
             <div className="space-y-4">
               <p>
-                Save your private access code before paying. You need it to
-                restore your pass on another device. Keep it secret.
+                Save your private access code now. You need it to restore your
+                pass on another device. Keep it secret.
               </p>
               <code className="block break-all select-all">{next.key}</code>
               <a
@@ -130,9 +132,11 @@ export function PaymentGatewayCheckoutView({
                 href={next.url}
                 rel="noreferrer"
               >
-                {p.manual
-                  ? "I saved my code · Show payment details"
-                  : "Continue to bKash"}
+                {p.trialDays
+                  ? "I saved my code · View request"
+                  : p.manual
+                    ? "I saved my code · Show payment details"
+                    : "Continue to bKash"}
               </a>
             </div>
           ) : (
@@ -146,7 +150,14 @@ export function PaymentGatewayCheckoutView({
                   Dhaka time.
                 </p>
               ) : p.manual && p.order && !p.expires ? (
-                p.state === "pending" ? (
+                p.trialOrder ? (
+                  <p>
+                    Trial request {p.reference} ·{" "}
+                    {p.state === "pending"
+                      ? "Awaiting owner approval. No payment required."
+                      : "Declined. Please contact support."}
+                  </p>
+                ) : p.state === "pending" ? (
                   <p>
                     Awaiting review for reference {p.reference}. Do not pay
                     again. This page will update after approval.
@@ -209,42 +220,85 @@ export function PaymentGatewayCheckoutView({
                   className="space-y-3"
                   onSubmit={(e) => submit(e, "start")}
                 >
-                  <fieldset className="space-y-2">
-                    <legend className="mb-3 font-semibold">
-                      Choose a subscription
-                    </legend>
-                    {plans.map((plan) => (
-                      <label
-                        key={plan.months}
-                        className="flex items-center gap-3 border border-slate-600 rounded-lg p-4 cursor-pointer has-[:checked]:border-pink-400"
-                      >
+                  {p.manual && (
+                    <>
+                      <label>
+                        Full name
                         <input
-                          type="radio"
-                          name="duration"
-                          value={plan.months}
+                          className={field}
+                          name="name"
+                          maxLength={80}
                           required
-                          defaultChecked={plan.months === 1}
                         />
-                        {plan.label}
-                        <strong className="ml-auto">
-                          ৳{plan.amount.toLocaleString("en-BD")}
-                        </strong>
                       </label>
-                    ))}
-                  </fieldset>
+                      <label>
+                        Email for the owner to identify your request
+                        <input
+                          className={field}
+                          type="email"
+                          name="email"
+                          maxLength={200}
+                          required
+                        />
+                      </label>
+                      <p>
+                        Keep your private code to sign back in. Email alone
+                        cannot restore access.
+                      </p>
+                    </>
+                  )}
+                  {p.trialDays ? (
+                    <>
+                      <input type="hidden" name="duration" value="trial" />
+                      <p>
+                        Request {p.trialDays} days of free access. The owner
+                        must approve your request. Do not send money.
+                      </p>
+                    </>
+                  ) : (
+                    <fieldset className="space-y-2">
+                      <legend className="mb-3 font-semibold">
+                        Choose a subscription
+                      </legend>
+                      {plans.map((plan) => (
+                        <label
+                          key={plan.months}
+                          className="flex items-center gap-3 border border-slate-600 rounded-lg p-4 cursor-pointer has-[:checked]:border-pink-400"
+                        >
+                          <input
+                            type="radio"
+                            name="duration"
+                            value={plan.months}
+                            required
+                            defaultChecked={plan.months === 1}
+                          />
+                          {plan.label}
+                          <strong className="ml-auto">
+                            ৳{plan.amount.toLocaleString("en-BD")}
+                          </strong>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
                   <input
                     type="hidden"
                     name="mode"
                     value={p.manual ? "manual" : p.live ? "live" : "sandbox"}
                   />
                   <p>
-                    One payment for research dashboard access from{" "}
-                    {p.manual ? "owner approval" : "checkout creation"}. No
-                    automatic renewal. AI services excluded.
+                    {!p.trialDays && (
+                      <>
+                        One payment for research dashboard access from{" "}
+                        {p.manual ? "owner approval" : "checkout creation"}. No
+                        automatic renewal. AI services excluded.
+                      </>
+                    )}
                   </p>
                   <p>Never share your PIN or OTP with Arina.</p>
                   <button disabled={busy} className={button}>
-                    Prepare bKash payment
+                    {p.trialDays
+                      ? "Request trial access"
+                      : "Sign up and prepare payment"}
                   </button>
                 </form>
               )}
@@ -302,9 +356,12 @@ type Receipt = {
   reference: string;
   amount: number;
   months: number;
-  trx: string;
+  trx: string | null;
+  name: string;
+  email: string;
+  created: number;
 };
-function Review() {
+export function Review() {
   const [rows, set] = useState<Receipt[]>([]),
     [msg, note] = useState("Loading receipts…");
   async function load(action = "queue", row?: Receipt) {
@@ -313,7 +370,9 @@ function Review() {
         if (
           !confirm(
             action === "approve"
-              ? "I verified the transaction ID, reference and amount against the received bKash payment. Activate this pass?"
+              ? row.amount === 0
+                ? "Grant this free trial?"
+                : "I verified the transaction ID, reference and amount against the received bKash payment. Activate this pass?"
               : "Reject this receipt?",
           )
         )
@@ -324,8 +383,8 @@ function Review() {
       set(data.results);
       note(
         data.results.length
-          ? "Confirm each receipt in your bKash business statement before approving."
-          : "No pending receipts.",
+          ? "Verify paid requests against your bKash business statement. Trial requests require no payment."
+          : "No pending requests.",
       );
     } catch {
       note(
@@ -335,17 +394,34 @@ function Review() {
   }
   useEffect(() => {
     void load();
+    const timer = setInterval(() => void load(), 15000);
+    return () => clearInterval(timer);
   }, []);
   return (
     <section className="rounded-xl bg-slate-900 text-white p-6 space-y-4">
-      <h2>bKash receipt review</h2>
+      <h2>Membership requests</h2>
       <p>{msg}</p>
       <button className="underline" onClick={() => load()}>
         Refresh
       </button>
       {rows.map((r) => (
         <div key={r.id} className="border-t border-slate-600 pt-3">
-          ৳{r.amount} · {r.months} mo · Reference {r.reference} · TrxID {r.trx}
+          <p className="break-words">
+            <strong>{r.name}</strong> · {r.email} (unverified)
+          </p>
+          <p>
+            {new Date(r.created).toLocaleString("en-BD", {
+              timeZone: "Asia/Dhaka",
+            })}{" "}
+            · Reference {r.reference}
+          </p>
+          {r.amount === 0 ? (
+            <strong>Free trial · {r.months} days</strong>
+          ) : (
+            <strong>
+              ৳{r.amount} · {r.months} mo · TrxID {r.trx}
+            </strong>
+          )}
           <button
             className="p-3 text-green-300"
             onClick={() => load("approve", r)}

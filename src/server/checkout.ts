@@ -7,6 +7,7 @@ interface Statement {
 }
 type Config = {
   PAYMENTS?: { prepare(sql: string): Statement };
+  TRIAL_DAYS?: string;
   BKASH_BUSINESS_NUMBER?: string;
   ADMIN_API_TOKEN?: string;
   ADMIN_LOGIN_PASSWORD?: string;
@@ -55,12 +56,16 @@ export async function checkout(req: Request, c: Config, send = fetch) {
     });
   const manual = c.CHECKOUT_MODE === "manual",
     db = c.PAYMENTS;
+  const trialDays = Number(c.TRIAL_DAYS);
+  const trial = manual && !c.BKASH_BUSINESS_NUMBER;
   const live = manual || c.CHECKOUT_MODE === "live",
     origin = url.origin;
   if (
     (manual
       ? !db ||
-        !/^01[3-9][0-9]{8}$/.test(c.BKASH_BUSINESS_NUMBER || "") ||
+        (trial
+          ? !Number.isInteger(trialDays) || trialDays < 1 || trialDays > 30
+          : !/^01[3-9][0-9]{8}$/.test(c.BKASH_BUSINESS_NUMBER || "")) ||
         !c.ADMIN_API_TOKEN ||
         !c.ADMIN_LOGIN_PASSWORD
       : !c.STATE ||
@@ -135,6 +140,8 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         enabled: true,
         live,
         manual,
+        trialDays: trial ? trialDays : 0,
+        trialOrder: order?.amount === 0,
         merchant: manual ? c.BKASH_BUSINESS_NUMBER : undefined,
         reference: order?.reference,
         state: order?.state,
@@ -215,7 +222,7 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         return reply({}, 400);
       const r = await db!
         .prepare(
-          "UPDATE passes SET trx=?,state='pending' WHERE id=? AND state IN ('new','rejected')",
+          "UPDATE passes SET trx=?,state='pending' WHERE id=? AND amount>0 AND state IN ('new','rejected')",
         )
         .bind(body.trx.trim().toUpperCase(), await orderId(current))
         .run();
@@ -232,7 +239,7 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         return reply(
           await db!
             .prepare(
-              "SELECT id,reference,amount,months,trx FROM passes WHERE state='pending' ORDER BY created LIMIT 100",
+              "SELECT id,reference,amount,months,trx,name,email,created FROM passes WHERE state='pending' ORDER BY created LIMIT 100",
             )
             .all(),
         );
@@ -247,11 +254,15 @@ export async function checkout(req: Request, c: Config, send = fetch) {
         ok = action === "approve";
       const r = await db!
         .prepare(
-          "UPDATE OR IGNORE passes SET state=?,expires=?,reviewedBy=?,reviewedAt=? WHERE id=? AND state='pending' AND trx=?",
+          "UPDATE OR IGNORE passes SET state=?,expires=?,reviewedBy=?,reviewedAt=? WHERE id=? AND state='pending' AND trx IS ?",
         )
         .bind(
           ok ? "approved" : "rejected",
-          ok ? expiry(now, row.months) : 0,
+          ok
+            ? row.amount === 0
+              ? now + row.months * 86400000
+              : expiry(now, row.months)
+            : 0,
           admin,
           now,
           body.id,
@@ -262,7 +273,12 @@ export async function checkout(req: Request, c: Config, send = fetch) {
     }
     if (action !== "start") return reply({}, 404);
     const plan = plans.find((x) => String(x.months) === body.duration);
-    if (!plan || body.mode !== c.CHECKOUT_MODE) return reply({}, 409);
+    if (
+      (!trial && !plan) ||
+      (trial && body.duration !== "trial") ||
+      body.mode !== c.CHECKOUT_MODE
+    )
+      return reply({}, 409);
     if (validKey.test(current)) {
       const prior = await read(await orderId(current));
       if (prior && (!prior.expires || prior.expires > Date.now()))
@@ -273,15 +289,35 @@ export async function checkout(req: Request, c: Config, send = fetch) {
       crypto.randomUUID().replaceAll("-", "");
     const id = await orderId(key);
     if (manual) {
+      const name = typeof body.name === "string" ? body.name.trim() : "",
+        email =
+          typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      if (
+        !name ||
+        name.length > 80 ||
+        email.length > 200 ||
+        !/^\S+@\S+\.\S+$/.test(email)
+      )
+        return reply({}, 400);
       const reference = id.slice(0, 10).toUpperCase();
       await db!
         .prepare(
-          "INSERT INTO passes(id,reference,amount,months,created) VALUES(?,?,?,?,?)",
+          "INSERT INTO passes(id,reference,amount,months,created,name,email,state) VALUES(?,?,?,?,?,?,?,?)",
         )
-        .bind(id, reference, plan.amount, plan.months, Date.now())
+        .bind(
+          id,
+          reference,
+          trial ? 0 : plan!.amount,
+          trial ? trialDays : plan!.months,
+          Date.now(),
+          name,
+          email,
+          trial ? "pending" : "new",
+        )
         .run();
       return reply({ key, url: "/?checkout=status" }, 200, session(key));
     }
+    if (!plan) return reply({}, 409);
     const v = await api(
       "create",
       {

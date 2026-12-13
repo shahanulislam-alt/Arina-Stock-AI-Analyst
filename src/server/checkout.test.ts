@@ -159,7 +159,12 @@ test("manual receipts require admin review and cannot activate two passes", asyn
       c,
     );
   for (const duplicate of [false, true]) {
-    const a = await call("start", "", { mode: "manual", duration: "3" });
+    const a = await call("start", "", {
+      mode: "manual",
+      duration: "3",
+      name: "Test",
+      email: "buyer@example.org",
+    });
     assert.equal(a.status, 200);
     const pass = a.headers.get("set-cookie")!.split(";")[0];
     assert.equal(
@@ -168,6 +173,7 @@ test("manual receipts require admin review and cannot activate two passes", asyn
     );
     assert.equal((await call("queue", pass)).status, 403);
     const row = (await (await call("queue", admin)).json()).results[0];
+    assert.equal(row.email, "buyer@example.org");
     assert.equal(row.amount, 700);
     assert.equal((await call("approve", pass, row)).status, 403);
     assert.equal(
@@ -180,5 +186,23 @@ test("manual receipts require admin review and cannot activate two passes", asyn
     );
     if (duplicate) assert.equal((await call("reject", admin, row)).status, 200);
   }
+  c.BKASH_BUSINESS_NUMBER = undefined;
+  c.TRIAL_DAYS = "3";
+  const signup = {
+    mode: "manual",
+    duration: "trial",
+    name: "Example",
+    email: "trial@example.org",
+  };
+  assert.equal((await call("start", "", { ...signup, email: "" })).status, 400);
+  const trial = await call("start", "", signup);
+  const pass = trial.headers.get("set-cookie")!.split(";")[0];
+  assert.equal((await call("submit", pass, { trx: "TEST123456" })).status, 409);
+  assert.equal((await (await call("status", pass)).json()).expires, 0);
+  const request = (await (await call("queue", admin)).json()).results[0];
+  assert.equal(request.amount, 0);
+  assert.equal(request.trx, null);
+  assert.equal((await call("approve", admin, request)).status, 200);
+  assert.ok((await (await call("status", pass)).json()).expires > Date.now());
   db.close();
 });

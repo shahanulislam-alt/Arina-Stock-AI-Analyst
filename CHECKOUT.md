@@ -13,3 +13,16 @@ Confirm the merchant supports tokenized checkout v1.2.0-beta, mode 0011. Test ev
 The four prices are server-selected in src/membershipPlans.ts. One-time passes use calendar months from checkout creation in Bangladesh time, clamped to month end. There is no recurring debit. The pass is transferable and cannot be recovered automatically if lost. It controls dashboard UI access only. Administrator APIs remain separate.
 
 Before switching to live, verify server authorization for premium data, implement rate limits, review refunds and lost-pass handling, confirm approval for the service with bKash and run provider acceptance tests. Use separate live secrets and storage.
+
+## Signup and Approval Desk
+
+Sign Up / Restore Pass opens membership. The private pass is the login credential. Treat the submitted email and name as unverified contact details. Review pending requests in Approval Desk. Check the reference, amount and transaction in the business account before approving.
+
+For optional trial-only onboarding, leave BKASH_BUSINESS_NUMBER unset and set TRIAL_DAYS to a whole number from 1 through 30 in manual mode. Trial length is stored in the months field as days only for zero-value rows. Trial requests cannot submit a payment and require admin approval. With neither trial configuration nor a business number, checkout remains disabled.
+
+For an existing pilot database created before signup fields were added, run these once before upgrading. Fresh databases only need payments.sql.
+
+```sql
+ALTER TABLE passes ADD COLUMN name TEXT NOT NULL DEFAULT '';
+ALTER TABLE passes ADD COLUMN email TEXT NOT NULL DEFAULT '';
+```
