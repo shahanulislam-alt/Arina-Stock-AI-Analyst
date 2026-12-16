@@ -6,6 +6,7 @@ import {
   detectSupportResistance,
 } from './indicators.js';
 import {
+  completedSessionCutoff,
   computeMacd,
   dhakaDate,
   ema,
@@ -197,9 +198,7 @@ export function scanMacdIndicator(
 ): MacdIndicatorScan {
   const today = dhakaDate(now);
   // Preserve main's after-close behavior; never accept future bars.
-  const dhaka = new Date(now.getTime() + 6 * 3600000);
-  const afterClose = dhaka.getUTCDay() <= 4 && dhaka.getUTCHours() * 60 + dhaka.getUTCMinutes() >= 870;
-  const cutoff = afterClose ? new Date(Date.parse(today + 'T00:00:00Z') + 86400000).toISOString().slice(0,10) : today;
+  const cutoff = completedSessionCutoff(now);
   const rows: MacdIndicatorRow[] = [];
   let missing = 0;
   let stale = 0;

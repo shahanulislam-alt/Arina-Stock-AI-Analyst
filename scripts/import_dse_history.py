@@ -48,10 +48,31 @@ def merge_history(existing, incoming):
         merged.setdefault(code, {}).update(rows)
     return {code: [rows[d] for d in sorted(rows)] for code, rows in sorted(merged.items()) if rows}
 
+MIN_LATEST_COVERAGE = 200
+# A latest session must cover at least this share of the previous session, otherwise it is partial.
+MIN_LATEST_SHARE = 0.9
+
+def fetch_chunk(get_historical_data, start, end):
+    """Return the chunk's DataFrame, or None when DSE has no rows for it (bdshare raises for empty windows)."""
+    try:
+        return get_historical_data(start=start.isoformat(), end=end.isoformat(), code="All Instrument")
+    except Exception as exc:  # bdshare signals an empty window with BDShareError("No historical data found.")
+        if "No historical data" in str(exc):
+            return None
+        raise
+
+def session_counts(history):
+    counts = {}
+    for rows in history.values():
+        for row in rows:
+            counts[row[0]] = counts.get(row[0], 0) + 1
+    return counts
+
 def main():
-    import pandas as pd
     from bdshare import get_historical_data
-    days = int(sys.argv[1]) if len(sys.argv) > 1 else 150
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    rebuild = "--rebuild" in sys.argv[1:]  # ignore the stored file and rebuild its history from DSE
+    days = int(args[0]) if args else 150
     if not 30 <= days <= 730:
         sys.exit("days must be between 30 and 730")
     now = datetime.now(ZoneInfo("Asia/Dhaka"))
@@ -65,7 +86,7 @@ def main():
     while cur <= end:
         chunk_end = min(cur + timedelta(days=CHUNK_DAYS - 1), end)
         print(f"fetching {cur} -> {chunk_end} ...", flush=True)
-        df = get_historical_data(start=cur.isoformat(), end=chunk_end.isoformat(), code="All Instrument")
+        df = fetch_chunk(get_historical_data, cur, chunk_end)
         if df is None or not len(df):
             empty += 1
         else:
@@ -84,14 +105,17 @@ def main():
         sys.exit("No valid DSE observations; existing file unchanged")
     latest = max(d for rows in incoming.values() for d in rows)
     latest_coverage = sum(latest in rows for rows in incoming.values())
-    # Operational coverage alarm, not an exchange-calendar assertion.
-    if latest_coverage < 200:
-        sys.exit(f"Only {latest_coverage} symbols in latest returned session; existing file unchanged")
-    old = json.loads(OUT.read_text()) if OUT.exists() else {"history": {}}
+    old = {"history": {}} if rebuild or not OUT.exists() else json.loads(OUT.read_text())
     previous = old["history"]
     old_latest = max((row[0] for rows in previous.values() for row in rows), default="")
     if latest < old_latest:
         sys.exit(f"Feed regressed from {old_latest} to {latest}; existing file unchanged")
+    # Operational coverage alarm: a partial latest session would make every stock look unchanged or wrong.
+    prior_counts = {d: n for d, n in session_counts(previous).items() if d < latest}
+    prior_session = max(prior_counts.values()) if prior_counts else 0
+    floor = max(MIN_LATEST_COVERAGE, int(MIN_LATEST_SHARE * prior_session))
+    if latest_coverage < floor:
+        sys.exit(f"Only {latest_coverage} symbols in latest returned session {latest} (need {floor}); existing file unchanged")
     merged = merge_history(previous, incoming)
     observed_latest = max(row[0] for rows in merged.values() for row in rows)
     result = {"asOf": observed_latest, "source": SOURCE, "history": merged}
