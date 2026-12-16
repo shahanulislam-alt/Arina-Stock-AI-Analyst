@@ -41,6 +41,27 @@ def parse_row(r, start, end):
     # No LTP substitution, synthetic ranges or fake positive volume.
     return code, [d, o, h, l, c, int(v), round(value, 4) if value is not None and value >= 0 else 0]
 
+def reject_reason(r, start, end):
+    """Name the first check a rejected row fails, for the import log."""
+    code = str(r.get("symbol", "")).strip().upper()
+    d = str(r.get("date", ""))[:10]
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,29}", code) or code in ("NAN", "NONE"):
+        return "bad symbol"
+    if not valid_date(d):
+        return "bad or non-trading date"
+    if not start.isoformat() <= d <= end.isoformat():
+        return "date outside chunk"
+    o, h, l, c, v = [number(r.get(k)) for k in ("open", "high", "low", "close", "volume")]
+    if None in (o, h, l, c, v):
+        return "missing or non-numeric OHLCV"
+    if l <= 0:
+        return "non-positive low"
+    if l > min(o, c) or h < max(o, c):
+        return "OHLC inconsistent"
+    if v < 0 or not v.is_integer():
+        return "volume not a whole number"
+    return "other"
+
 def merge_history(existing, incoming):
     # Preserve previous downloaded history. Validated incoming rows update same-day records.
     merged = {code: {row[0]: row for row in rows} for code, rows in existing.items()}
@@ -82,6 +103,7 @@ def main():
     start = end - timedelta(days=days)
     incoming = {}
     rejected = empty = 0
+    reasons = {}
     cur = start
     while cur <= end:
         chunk_end = min(cur + timedelta(days=CHUNK_DAYS - 1), end)
@@ -94,6 +116,8 @@ def main():
                 result = parse_row(r, cur, chunk_end)
                 if result is None:
                     rejected += 1
+                    why = reject_reason(r, cur, chunk_end)
+                    reasons[why] = reasons.get(why, 0) + 1
                     continue
                 code, row = result
                 by_date = incoming.setdefault(code, {})
@@ -123,6 +147,7 @@ def main():
     tmp = OUT.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(result, separators=(",", ":"), allow_nan=False))
     os.replace(tmp, OUT)
+    print("Rejected rows by reason:", reasons)
     print(f"Latest observed session: {observed_latest}; incoming symbols: {len(incoming)}; latest coverage: {latest_coverage}; retained symbols: {len(merged)}; rejected rows: {rejected}; empty chunks: {empty}")
     if latest != end:
         print(f"WARNING: latest returned session {latest} differs from requested {end}; check official holiday calendar and feed availability")
