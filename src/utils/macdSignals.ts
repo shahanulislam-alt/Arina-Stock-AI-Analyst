@@ -112,6 +112,17 @@ export function isValidDailyCandle(candle: OHLCV): boolean {
   );
 }
 
+/**
+ * First date (YYYY-MM-DD, Dhaka) that is NOT a completed session yet. Today is excluded until the 14:30 close
+ * on a Sunday-Thursday session; from then on today's bar is complete and included.
+ */
+export function completedSessionCutoff(now: Date = new Date()): string {
+  const today = dhakaDate(now);
+  const dhaka = new Date(now.getTime() + 6 * 3600000);
+  const afterClose = dhaka.getUTCDay() <= 4 && dhaka.getUTCHours() * 60 + dhaka.getUTCMinutes() >= 870;
+  return afterClose ? new Date(Date.parse(today + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) : today;
+}
+
 /** Real (non-generated), validated, deduplicated candles of a company, oldest first. */
 export function realCandles(
   company: DseCompanyData,
@@ -150,9 +161,10 @@ const LABELS: Record<MacdSignalType, string> = {
  * Look for the most recent MACD event within the last `lookback` sessions.
  * Returns null when there is no event or not enough real history.
  */
-export function detectMacdSignal(company: DseCompanyData, lookback = 3): MacdSignal | null {
+export function detectMacdSignal(company: DseCompanyData, lookback = 3, now: Date = new Date()): MacdSignal | null {
   if (company.category === 'Z') return null; // junk / non-trading category
-  const candles = realCandles(company);
+  // Same rule as the scanner: today's bar is only used after the 14:30 close, never while it is still trading.
+  const candles = realCandles(company, { excludeToday: true, today: completedSessionCutoff(now) });
   if (candles.length < MIN_REAL_CANDLES) return null;
 
   const closes = candles.map((c) => c.close);
@@ -199,10 +211,10 @@ export function detectMacdSignal(company: DseCompanyData, lookback = 3): MacdSig
 }
 
 /** All current signals, strongest first (crosses before early turns, newest first, then by |histogram|). */
-export function computeAllMacdSignals(companies: DseCompanyData[], lookback = 3): MacdSignal[] {
+export function computeAllMacdSignals(companies: DseCompanyData[], lookback = 3, now: Date = new Date()): MacdSignal[] {
   const out: MacdSignal[] = [];
   for (const c of companies) {
-    const s = detectMacdSignal(c, lookback);
+    const s = detectMacdSignal(c, lookback, now);
     if (s) out.push(s);
   }
   const rank = (s: MacdSignal) => (s.type.endsWith('CROSS') ? 0 : 1);

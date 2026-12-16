@@ -1,6 +1,7 @@
 import unittest
 from datetime import date
-from import_dse_history import parse_row, merge_history
+from datetime import date as _d
+from import_dse_history import parse_row, merge_history, fetch_chunk, session_counts
 
 class HistoryImportTest(unittest.TestCase):
     def setUp(self):
@@ -21,6 +22,22 @@ class HistoryImportTest(unittest.TestCase):
         result=merge_history(old,{code:{row[0]:row}})
         self.assertEqual(len(result["GP"]),2)
         self.assertEqual(result["ROBI"],old["ROBI"])
+
+class FetchChunkTest(unittest.TestCase):
+    def test_empty_window_returns_none(self):
+        def empty(**kw):
+            raise RuntimeError("No historical data found.")
+        self.assertIsNone(fetch_chunk(empty,_d(2026,12,16),_d(2026,12,16)))
+
+    def test_other_errors_are_raised(self):
+        def broken(**kw):
+            raise RuntimeError("network down")
+        with self.assertRaises(RuntimeError):
+            fetch_chunk(broken,_d(2026,12,16),_d(2026,12,16))
+
+    def test_session_counts(self):
+        h={"GP":[["2026-12-09",1,1,1,1,1,1],["2026-12-10",1,1,1,1,1,1]],"ROBI":[["2026-12-10",1,1,1,1,1,1]]}
+        self.assertEqual(session_counts(h),{"2026-12-09":1,"2026-12-10":2})
 
 if __name__=="__main__":
     unittest.main()

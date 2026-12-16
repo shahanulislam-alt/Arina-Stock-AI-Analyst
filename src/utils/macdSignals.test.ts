@@ -92,3 +92,13 @@ test('computeAllMacdSignals sorts newest first and returns only real signals', (
   assert.ok(list.every((s) => s.code !== 'B'));
   for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].ageSessions <= list[i].ageSessions);
 });
+
+test('completedSessionCutoff excludes today before the 14:30 close and includes it after', async () => {
+  const { completedSessionCutoff } = await import('./macdSignals.js');
+  // Monday 2026-12-14 11:00 Dhaka (05:00 UTC): session still trading -> today is not complete
+  assert.equal(completedSessionCutoff(new Date('2026-12-14T05:00:00Z')), '2026-12-14');
+  // Monday 2026-12-14 15:00 Dhaka (09:00 UTC): after close -> today's bar is complete
+  assert.equal(completedSessionCutoff(new Date('2026-12-14T09:00:00Z')), '2026-12-15');
+  // Friday 2026-12-11 15:00 Dhaka: no session on Friday, so today is not treated as a session
+  assert.equal(completedSessionCutoff(new Date('2026-12-11T09:00:00Z')), '2026-12-11');
+});

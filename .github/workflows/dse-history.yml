@@ -9,6 +9,10 @@ on:
       days:
         description: "How many calendar days of history to download"
         default: "150"
+      rebuild:
+        description: "Ignore the stored file and rebuild the history from DSE (use after bad or partial data)"
+        type: boolean
+        default: false
 concurrency:
   group: dse-history-update
   cancel-in-progress: false
@@ -28,7 +32,8 @@ jobs:
       - name: Download history from DSE
         env:
           HISTORY_DAYS: ${{ github.event.inputs.days || '150' }}
-        run: python scripts/import_dse_history.py "$HISTORY_DAYS"
+          REBUILD: ${{ github.event.inputs.rebuild == 'true' && '--rebuild' || '' }}
+        run: python scripts/import_dse_history.py "$HISTORY_DAYS" $REBUILD
       - name: Commit if changed
         run: |
           git config user.name "dse-history-bot"
