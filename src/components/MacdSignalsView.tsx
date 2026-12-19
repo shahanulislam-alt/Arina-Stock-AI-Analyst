@@ -120,7 +120,9 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
             </div>
             <p className="mt-1 max-w-4xl text-sm text-slate-400">
               Scans verified, deduplicated, completed DSE daily OHLCV sessions only (excluding synthetic candles and
-              today&apos;s potentially incomplete session). Scans all {scan.total} companies in the DSE universe.
+              today&apos;s session until DSE close). GREEN rows are short-term momentum candidates to review over the
+              next 2–3 trading sessions, not predictions or guarantees. Scans all {scan.total} companies in the DSE
+              universe.
             </p>
           </div>
 
@@ -268,7 +270,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
       </section>
 
       {/* Desktop Table */}
-      <section className="hidden overflow-hidden rounded-2xl border border-slate-700 bg-slate-900/80 2xl:block">
+      <section className="hidden overflow-hidden rounded-2xl border border-slate-700 bg-slate-900/80 md:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1250px] border-collapse text-left text-xs">
             <thead className="bg-slate-950/80 text-[11px] uppercase tracking-wide text-slate-400">
@@ -350,7 +352,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
       </section>
 
       {/* Mobile Responsive Cards */}
-      <section className="grid gap-3 sm:grid-cols-2 2xl:hidden">
+      <section className="grid gap-3 sm:grid-cols-2 md:hidden">
         {rows.map((row) => (
           <div key={row.code} className="rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-xs space-y-2">
             <div className="flex items-start justify-between gap-2">

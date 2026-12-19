@@ -154,7 +154,14 @@ test('classifies GREEN when MACD rises 2+ sessions, histogram confirms, and >=2 
     110.5,
   ];
   const candles = buildDailySeries(closes, '2026-02-19', {
-    volume: (i) => (i === closes.length - 1 ? 50_000 : i >= closes.length - 3 ? 35_000 : 10_000),
+    volume: (i) =>
+      i === closes.length - 1
+        ? 40_000
+        : i === closes.length - 2
+          ? 45_000
+          : i >= closes.length - 3
+            ? 35_000
+            : 10_000,
     closePos: 0.92,
   });
   // Ensure latest candles close firmly green
@@ -169,6 +176,7 @@ test('classifies GREEN when MACD rises 2+ sessions, histogram confirms, and >=2 
 
   assert.equal(row.signal, 'GREEN');
   assert.equal(row.macdDirection, 'RISING');
+  assert.ok(row.volume !== null && row.volumeHigh10 !== null && row.volume < row.volumeHigh10);
   assert.ok(row.confirmations.length >= 2);
   assert.ok(row.priceEstimates && row.priceEstimates.kind === 'GREEN');
   assert.ok(row.priceEstimates.buyRangeLow <= row.priceEstimates.buyRangeHigh);

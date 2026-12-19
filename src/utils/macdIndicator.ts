@@ -189,17 +189,20 @@ function buildRedEstimate(
 
 /**
  * Scan all companies in the verified DSE universe using completed daily OHLCV sessions only.
- * Excludes synthetic candles and today's potentially incomplete bar; deduplicates and sorts oldest-first.
+ * Excludes synthetic and incomplete current-session candles; deduplicates and sorts oldest-first.
+ * Current-date candles are eligible only after the DSE session closes.
  */
 export function scanMacdIndicator(
   companies: DseCompanyData[],
   now: Date = new Date(),
 ): MacdIndicatorScan {
   const today = dhakaDate(now);
-  // Preserve main's after-close behavior; never accept future bars.
   const dhaka = new Date(now.getTime() + 6 * 3600000);
-  const afterClose = dhaka.getUTCDay() <= 4 && dhaka.getUTCHours() * 60 + dhaka.getUTCMinutes() >= 870;
-  const cutoff = afterClose ? new Date(Date.parse(today + 'T00:00:00Z') + 86400000).toISOString().slice(0,10) : today;
+  const afterClose =
+    dhaka.getUTCDay() <= 4 && dhaka.getUTCHours() * 60 + dhaka.getUTCMinutes() >= 870;
+  const cutoff = afterClose
+    ? new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
+    : today;
   const rows: MacdIndicatorRow[] = [];
   let missing = 0;
   let stale = 0;
@@ -212,7 +215,10 @@ export function scanMacdIndicator(
 
   for (const company of companies) {
     const rawHistory = company.ohlcvHistory || [];
-    const candles = company.dataSource === 'SEED_BENCHMARK' ? [] : realCandles(company, { excludeToday: true, today: cutoff });
+    const candles =
+      company.dataSource === 'SEED_BENCHMARK'
+        ? []
+        : realCandles(company, { excludeToday: true, today: cutoff });
 
     if (candles.length === 0) {
       missing++;
@@ -318,6 +324,9 @@ export function scanMacdIndicator(
       prior20.length === 20
         ? prior20.reduce((sum, bar) => sum + bar.volume, 0) / 20
         : null;
+    const prior10 = candles.slice(Math.max(0, index - 10), index);
+    const volumeHigh10 =
+      prior10.length === 10 ? Math.max(...prior10.map((bar) => bar.volume)) : null;
     const volumeRatio =
       avgVolume20 !== null && avgVolume20 > 0 ? latest.volume / avgVolume20 : null;
 
@@ -398,10 +407,7 @@ export function scanMacdIndicator(
       );
     }
 
-    const volumeHigh10 = Math.max(...candles.slice(index - 10, index).map(b => b.volume));
-    const volumeBreakout = volumeHigh10 > 0 && latest.volume > volumeHigh10;
-    if (volumeBreakout) greenConfirmations.push('Volume above prior 10-session high');
-    const greenRuleMet = macdRising2 && greenHistConfirmed && volumeBreakout && greenConfirmations.filter(c => c !== 'Volume above prior 10-session high').length >= 2;
+    const greenRuleMet = macdRising2 && greenHistConfirmed && greenConfirmations.length >= 2;
     const redRuleMet = macdFalling2 && redHistConfirmed && redConfirmations.length >= 2;
 
     const hasValidEstimateInputs =
@@ -468,8 +474,6 @@ export function scanMacdIndicator(
         reasons.push('MACD rising but histogram is neither positive nor increasing');
       } else if (macdFalling2 && !redHistConfirmed) {
         reasons.push('MACD falling but histogram is neither negative nor decreasing');
-      } else if (macdRising2 && !volumeBreakout) {
-        reasons.push('Volume has not exceeded the prior 10-session high');
       } else {
         const count = macdRising2 ? greenConfirmations.length : redConfirmations.length;
         reasons.push(`only ${count}/4 supporting indicator${count === 1 ? '' : 's'} confirmed (need 2+)`);

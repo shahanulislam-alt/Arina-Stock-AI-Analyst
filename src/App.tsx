@@ -105,7 +105,6 @@ export default function App() {
   const { t, language } = useLanguage();
   // Primary App State
   const [companies, setCompanies] = useState<DseCompanyData[]>(() => buildSeedDatabase());
-  // MACD buy/sell alerts run here so they arrive whichever tab is open.
   const [overview, setOverview] = useState<MarketOverviewData>(() => buildMarketOverview(buildSeedDatabase()));
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [selectedStockCode, setSelectedStockCode] = useState<string>('SQURPHARMA');
@@ -125,9 +124,14 @@ export default function App() {
 
   // Loading & Sync states
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [isInitialFeedLoading, setIsInitialFeedLoading] = useState(true);
+  const [isInitialFeedLoading, setIsInitialFeedLoading] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const macdAlerts = useMacdAlerts(companies, {isLoading:isInitialFeedLoading || isSyncing, feedError:feedError ?? overview.feedError ?? null, marketDate:overview.marketDate ?? null});
+  // Keep alerts from treating seed data or an active/failed sync as verified signals.
+  const macdAlerts = useMacdAlerts(companies, {
+    isLoading: isInitialFeedLoading || isSyncing,
+    feedError: feedError ?? overview.feedError ?? null,
+    marketDate: overview.marketDate ?? null,
+  });
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
 
@@ -176,7 +180,10 @@ export default function App() {
             const official = await res.json();
             if (official?.success && official.companies?.length >= 100) {
               setCompanies(official.companies);
-              if (official.overview) { setOverview(official.overview); setFeedError(official.overview.feedError ?? null); }
+              if (official.overview) {
+                setOverview(official.overview);
+                setFeedError(official.overview.feedError ?? null);
+              }
               if (official.companies[0]) setSelectedStockCode(official.companies[0].tradingCode);
               console.info(`[DSE] Official sync loaded ${official.companies.length} instruments`);
             }
@@ -187,12 +194,15 @@ export default function App() {
       })
       .catch((err) => {
         console.warn('Backend /api/dse/data fallback to local seed data:', err);
-        setFeedError('Verified DSE feed could not be loaded.');
+        setFeedError('Backend API is not reachable; verified live DSE history could not be loaded.');
         setNotification({
           message: 'The server API is not reachable at this address (site is served as static files only). Deploy it as a Cloudflare Worker: see DEPLOY_STEP_BY_STEP.md.',
           type: 'error',
         });
-      }).finally(() => setIsInitialFeedLoading(false));
+      })
+      .finally(() => {
+        setIsInitialFeedLoading(false);
+      });
 
     // Establish persistent Server-Sent Events stream with 1000ms initial stagger to prevent preview contention
     let eventSource: EventSource | null = null;
@@ -325,7 +335,7 @@ export default function App() {
       const n = data.totalMarketQuotes ?? data.totalTrackedUpdated ?? data.companies?.length;
       showNotification(data.message || `Connected. ${n ?? ''} instruments.`);
     } catch (err: any) {
-      const msg = err?.name === 'AbortError' ? 'The server took too long to answer (120 s).' : err?.message || 'API unavailable';
+      const msg = err?.name === 'AbortError' ? 'The server took too long to answer (60 s).' : err?.message || 'API unavailable';
       setFeedError(msg);
       showNotification(`Sync failed: ${msg}`, 'info');
     } finally {
@@ -691,7 +701,7 @@ export default function App() {
 
             {activeTab === 'macd-signals' && (
               <MacdSignalsView
-                alerts={{...macdAlerts,onSyncLive:handleSyncLive}}
+                alerts={{ ...macdAlerts, onSyncLive: handleSyncLive }}
                 onSelectStock={handleSelectStock}
               />
             )}
