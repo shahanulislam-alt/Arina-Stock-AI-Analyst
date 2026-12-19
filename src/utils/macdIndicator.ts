@@ -64,6 +64,7 @@ export interface MacdIndicatorRow {
   volume: number | null;
   avgVolume20: number | null;
   volumeRatio: number | null;
+  volumeHigh10: number | null;
   cmf20: number | null;
   atr14: number | null;
   confirmations: string[];
@@ -126,6 +127,7 @@ function buildInsufficientRow(
     volume: latest ? latest.volume : null,
     avgVolume20: null,
     volumeRatio: null,
+    volumeHigh10: null,
     cmf20: null,
     atr14: null,
     confirmations: [],
@@ -187,13 +189,20 @@ function buildRedEstimate(
 
 /**
  * Scan all companies in the verified DSE universe using completed daily OHLCV sessions only.
- * Excludes synthetic candles and today's potentially incomplete bar; deduplicates and sorts oldest-first.
+ * Excludes synthetic and incomplete current-session candles; deduplicates and sorts oldest-first.
+ * Current-date candles are eligible only after the DSE session closes.
  */
 export function scanMacdIndicator(
   companies: DseCompanyData[],
   now: Date = new Date(),
 ): MacdIndicatorScan {
   const today = dhakaDate(now);
+  const dhaka = new Date(now.getTime() + 6 * 3600000);
+  const afterClose =
+    dhaka.getUTCDay() <= 4 && dhaka.getUTCHours() * 60 + dhaka.getUTCMinutes() >= 870;
+  const cutoff = afterClose
+    ? new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
+    : today;
   const rows: MacdIndicatorRow[] = [];
   let missing = 0;
   let stale = 0;
@@ -206,7 +215,10 @@ export function scanMacdIndicator(
 
   for (const company of companies) {
     const rawHistory = company.ohlcvHistory || [];
-    const candles = realCandles(company, { excludeToday: true, today });
+    const candles =
+      company.dataSource === 'SEED_BENCHMARK'
+        ? []
+        : realCandles(company, { excludeToday: true, today: cutoff });
 
     if (candles.length === 0) {
       missing++;
@@ -312,6 +324,9 @@ export function scanMacdIndicator(
       prior20.length === 20
         ? prior20.reduce((sum, bar) => sum + bar.volume, 0) / 20
         : null;
+    const prior10 = candles.slice(Math.max(0, index - 10), index);
+    const volumeHigh10 =
+      prior10.length === 10 ? Math.max(...prior10.map((bar) => bar.volume)) : null;
     const volumeRatio =
       avgVolume20 !== null && avgVolume20 > 0 ? latest.volume / avgVolume20 : null;
 
@@ -489,6 +504,7 @@ export function scanMacdIndicator(
       volume: latest.volume,
       avgVolume20,
       volumeRatio,
+      volumeHigh10,
       cmf20: cmfNow,
       atr14: atrNow,
       confirmations,

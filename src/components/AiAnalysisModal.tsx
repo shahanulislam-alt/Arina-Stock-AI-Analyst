@@ -137,7 +137,7 @@ export const AiAnalysisModal: React.FC<AiAnalysisModalProps> = ({
     }
   }, [isOpen, tradingCode, initialProvider]);
 
-  const handleProviderChange = (provider: AiProvider) => {
+  const handleProviderChange = (provider: AiProvider, force = false) => {
     setSelectedProvider(provider);
     if (!stock) return;
     if (provider === 'chatgpt' && (!chatGptData || force)) {

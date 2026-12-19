@@ -112,3 +112,16 @@ npm run lint && npm test
   for production.
 - **Admin routes are not authenticated** (see CHANGES_AND_FINDINGS.md, "Security"). Protect them with
   Cloudflare Access before you accept real payments.
+
+
+### Preview build configuration (npm)
+
+The repository uses `package-lock.json` as its dependency lockfile. In Workers Builds, configure both production and the individual preview tracking branch to use `npm ci && npm run build` with the build-time variable `SKIP_DEPENDENCY_INSTALL=true`. Use `npx wrangler deploy` only for production and `npx wrangler preview` for branch previews. Save the configuration before triggering a new commit build. Inspect the actual build log to confirm the effective settings. Keep preview runtime secrets and state bindings separate from production; do not import production credentials or writable state solely to test a preview.
+
+### Administrator sign-in (required before release)
+
+Configure two private **runtime secrets** in the preview: `ADMIN_API_TOKEN` (existing random signing key, minimum 32 characters) and `ADMIN_LOGIN_PASSWORD` (new unique strong password, minimum 10 characters; preferably 16 or more). Use separate values in production. Do not put these in build variables, source code, or public Vite configuration. The old bundled administrator passwords are no longer accepted; rotate any reused credentials. Sign in through the normal administrator email/password form using the configured password. The Approval Desk and other privileged APIs then use an HttpOnly, Secure, SameSite=Strict session cookie with an eight-hour expiry. No separate API unlock prompt is needed. Logout clears the browser cookie; rotating either secret invalidates previously issued sessions. Configure rate limiting for the admin login endpoint before public release. The email approval URLs no longer perform mutations; approve or decline in the authenticated desk.
+
+Before enabling real registration or payments: replace the legacy browser-local authentication and bundled default passwords with server-verified sessions and password hashing (or an identity provider); restrict paid AI API usage to authenticated accounts, implement rate limits, review retained legacy plaintext credentials in browser/KV storage, rotate any exposed credentials, and validate authorization in production. The administrator session is a limited hardening measure, not a complete subscription authentication system. Do not import production user records or API keys into the preview. Test only with synthetic accounts and isolated storage.
+
+The Master Bullish Scanner's historical research panel uses chronological price/volume setups and modeled fills, not a fully calibrated forecast; validate data provenance, corporate actions, exchange price limits, survivorship bias and out-of-sample results before relying on signals.

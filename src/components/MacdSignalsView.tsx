@@ -120,7 +120,9 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
             </div>
             <p className="mt-1 max-w-4xl text-sm text-slate-400">
               Scans verified, deduplicated, completed DSE daily OHLCV sessions only (excluding synthetic candles and
-              today&apos;s potentially incomplete session). Scans all {scan.total} companies in the DSE universe.
+              today&apos;s session until DSE close). GREEN rows are short-term momentum candidates to review over the
+              next 2–3 trading sessions, not predictions or guarantees. Scans all {scan.total} companies in the DSE
+              universe.
             </p>
           </div>
 
@@ -321,7 +323,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
                   <td className="px-3 py-3 text-right font-mono">
                     <div>{fmtVol(row.volume)}</div>
                     <div className="text-[10px] text-slate-400">
-                      Avg: {fmtVol(row.avgVolume20)}
+                      Avg: {fmtVol(row.avgVolume20)} · 10D high: {fmtVol(row.volumeHigh10)}
                       {row.volumeRatio !== null ? ` (${fmtNum(row.volumeRatio, 2)}x)` : ''}
                     </div>
                   </td>
@@ -350,7 +352,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
       </section>
 
       {/* Mobile Responsive Cards */}
-      <section className="space-y-3 md:hidden">
+      <section className="grid gap-3 sm:grid-cols-2 md:hidden">
         {rows.map((row) => (
           <div key={row.code} className="rounded-xl border border-slate-700 bg-slate-900/80 p-3 text-xs space-y-2">
             <div className="flex items-start justify-between gap-2">
@@ -376,6 +378,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
               <div>RSI(14): {fmtNum(row.rsi14, 1)}</div>
               <div>CMF(20): {fmtNum(row.cmf20, 3)}</div>
               <div>EMA20/50: {fmtNum(row.ema20)} / {fmtNum(row.ema50)}</div>
+              <div>10D high: {fmtVol(row.volumeHigh10)}</div>
               <div>Vol/20D: {row.volumeRatio !== null ? `${fmtNum(row.volumeRatio, 2)}x` : 'N/A'}</div>
             </div>
             <div>{renderPriceEstimates(row)}</div>

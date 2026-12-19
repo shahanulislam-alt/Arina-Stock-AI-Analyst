@@ -232,8 +232,6 @@ export class SubscriptionEmailService {
     config?: SmtpConfig
   ): Promise<EmailDispatchResult> {
     const bstTime = new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }) + ' BST';
-    const approveUrl = `${baseUrl.replace(/\/+$/, '')}/api/subscription/approve-by-link?id=${encodeURIComponent(request.id)}&token=${encodeURIComponent(request.authApprovalToken)}`;
-    const declineUrl = `${baseUrl.replace(/\/+$/, '')}/api/subscription/reject-by-link?id=${encodeURIComponent(request.id)}&token=${encodeURIComponent(request.authApprovalToken)}`;
     const platformDeskUrl = `${baseUrl.replace(/\/+$/, '')}/?tab=approvals`;
 
     const subject = `🔔 [Action Required] New Account Sign-Up Request: ${request.userName} (${request.email})`;
@@ -253,14 +251,7 @@ Applicant Details:
 - Submission Time: ${bstTime}
 - Request ID: ${request.id}
 
-Authorization Options:
-1. APPROVE & GRANT ACCESS (One-Click):
-${approveUrl}
-
-2. DECLINE SIGN-UP REQUEST:
-${declineUrl}
-
-3. Open Platform Approval Desk:
+Authorization: Open the Platform Approval Desk, unlock administrative API access, then review and approve or decline the request.
 ${platformDeskUrl}
 
 Note: You can approve or decline this request now. At any time in the future, you can also unapprove this user from your platform Approval Desk to immediately revoke their access.
@@ -327,12 +318,6 @@ Note: You can approve or decline this request now. At any time in the future, yo
 
       <!-- Quick Action Buttons -->
       <div style="text-align: center; margin: 28px 0 20px;">
-        <a href="${approveUrl}" style="display: block; width: 100%; max-width: 320px; margin: 0 auto 12px; padding: 14px 20px; background: linear-gradient(90deg, #10b981 0%, #059669 100%); color: #ffffff; text-decoration: none; border-radius: 10px; font-weight: 700; font-size: 15px; letter-spacing: 0.02em; text-align: center; box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.3);">
-          ✅ APPROVE USER SIGN-UP
-        </a>
-        <a href="${declineUrl}" style="display: inline-block; padding: 10px 18px; background: #271418; border: 1px solid #7f1d1d; color: #fca5a5; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px; margin-right: 8px;">
-          ❌ Decline Request
-        </a>
         <a href="${platformDeskUrl}" style="display: inline-block; padding: 10px 18px; background: #1e293b; border: 1px solid #334155; color: #93c5fd; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px;">
           🖥️ Open Approval Desk
         </a>
@@ -364,8 +349,6 @@ Note: You can approve or decline this request now. At any time in the future, yo
     config?: SmtpConfig
   ): Promise<EmailDispatchResult> {
     const bstTime = new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }) + ' BST';
-    const approveUrl = `${baseUrl.replace(/\/+$/, '')}/api/subscription/approve-by-link?id=${encodeURIComponent(request.id)}&token=${encodeURIComponent(request.authApprovalToken)}`;
-    const declineUrl = `${baseUrl.replace(/\/+$/, '')}/api/subscription/reject-by-link?id=${encodeURIComponent(request.id)}&token=${encodeURIComponent(request.authApprovalToken)}`;
     const platformDeskUrl = `${baseUrl.replace(/\/+$/, '')}/?tab=approvals`;
 
     const subject = `🔔 [Action Required] Subscription Authorization Request: ${request.userName} (${request.requestedTier} - ${request.gateway})`;
@@ -390,14 +373,7 @@ Subscriber Details:
 - Amount: BDT ${request.amountBdt.toLocaleString()}
 - Request ID: ${request.id}
 
-Authorization Options:
-1. APPROVE & ACTIVATE ACCESS:
-${approveUrl}
-
-2. DECLINE REQUEST:
-${declineUrl}
-
-3. Open Platform Approval Desk:
+Authorization: Open the Platform Approval Desk, unlock administrative API access, then review and approve or decline the request.
 ${platformDeskUrl}
     `.trim();
 
@@ -428,12 +404,6 @@ ${platformDeskUrl}
         </table>
       </div>
       <div style="text-align: center; margin: 24px 0;">
-        <a href="${approveUrl}" style="display: block; width: 100%; max-width: 300px; margin: 0 auto 10px; padding: 12px 20px; background: #10b981; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold;">
-          ✅ APPROVE & ACTIVATE ACCESS
-        </a>
-        <a href="${declineUrl}" style="display: inline-block; padding: 8px 16px; background: #7f1d1d; color: #fca5a5; text-decoration: none; border-radius: 6px; font-size: 13px; margin-right: 8px;">
-          ❌ Decline Request
-        </a>
         <a href="${platformDeskUrl}" style="display: inline-block; padding: 8px 16px; background: #1e293b; color: #93c5fd; text-decoration: none; border-radius: 6px; font-size: 13px;">
           🖥️ Open Approval Desk
         </a>

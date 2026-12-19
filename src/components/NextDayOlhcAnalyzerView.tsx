@@ -1,3 +1,4 @@
+import { adminFetch } from '../utils/adminApi.js';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Sparkles,
@@ -220,7 +221,7 @@ export const NextDayOlhcAnalyzerView: React.FC<NextDayOlhcAnalyzerViewProps> = (
   const handleRecalculatePredictions = async () => {
     setIsRecalculating(true);
     try {
-      const res = await fetch('/api/dse/recalculate-olhc', { method: 'POST' });
+      const res = await adminFetch('/api/dse/recalculate-olhc', { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         showNotice(`Recalculated Next-Day OLHC predictions for ${data.predictions?.length || summary.totalAnalyzed} stocks from verified historical database.`, 'success');

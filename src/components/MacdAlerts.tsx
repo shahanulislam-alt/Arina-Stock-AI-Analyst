@@ -87,6 +87,7 @@ export function useMacdAlerts(
   const dismissToast = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   useEffect(() => {
+    if (options.isLoading || options.feedError) return;
     const qualifying = scan.qualifyingRows;
     if (qualifying.length === 0) return;
     if (seenRef.current === null) seenRef.current = loadSeen();
@@ -137,7 +138,7 @@ export function useMacdAlerts(
         }
       }
     }
-  }, [scan.qualifyingRows, desktopEnabled, desktopSupported, dismissToast]);
+  }, [scan.qualifyingRows, desktopEnabled, desktopSupported, dismissToast, options.isLoading, options.feedError]);
 
   const enableDesktop = useCallback(async (): Promise<string> => {
     if (!desktopSupported) return 'This browser does not support notifications. In-app alerts still work while the app is open.';

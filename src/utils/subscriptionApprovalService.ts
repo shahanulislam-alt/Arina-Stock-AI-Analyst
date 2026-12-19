@@ -1,3 +1,4 @@
+import { adminFetch } from './adminApi.js';
 import { 
   SubscriptionPaymentRequest, 
   MembershipTier, 
@@ -90,11 +91,10 @@ export async function fetchSubscriptionRequestsFromServer(): Promise<{
   approvedCount: number;
 }> {
   try {
-    const res = await fetch('/api/subscription/requests');
+    const res = await adminFetch('/api/subscription/requests');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (data.success && Array.isArray(data.requests)) {
-      saveSubscriptionRequests(data.requests);
       return {
         requests: data.requests,
         pendingCount: data.pendingCount ?? 0,
@@ -105,12 +105,7 @@ export async function fetchSubscriptionRequestsFromServer(): Promise<{
     console.warn('[Subscription] Fallback to local storage requests:', err);
   }
 
-  const local = getSubscriptionRequests();
-  return {
-    requests: local,
-    pendingCount: local.filter((r) => r.status === 'PENDING').length,
-    approvedCount: local.filter((r) => r.status === 'APPROVED').length,
-  };
+  return {requests:[],pendingCount:0,approvedCount:0};
 }
 
 /**
@@ -128,13 +123,14 @@ export async function submitSubscriptionRequestToServer(
 
     const data = await res.json();
     if (data.success && data.request) {
-      const local = getSubscriptionRequests().filter((r) => r.id !== data.request.id);
-      local.unshift(data.request);
+      const acknowledged: SubscriptionPaymentRequest = {...request, ...data.request};
+      const local = getSubscriptionRequests().filter((r) => r.id !== acknowledged.id);
+      local.unshift(acknowledged);
       saveSubscriptionRequests(local);
 
       return {
         success: true,
-        request: data.request,
+        request: acknowledged,
         message: data.message || 'Subscription request submitted and admin authorization email dispatched.',
       };
     }
@@ -190,7 +186,7 @@ export async function approveSubscriptionRequestOnServer(
   adminNotes?: string
 ): Promise<{ success: boolean; request?: SubscriptionPaymentRequest; message: string }> {
   try {
-    const res = await fetch('/api/subscription/approve', {
+    const res = await adminFetch('/api/subscription/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: requestId, approvedBy, adminNotes }),
@@ -208,7 +204,7 @@ export async function approveSubscriptionRequestOnServer(
     return { success: false, message: data.message || 'Failed to approve request.' };
   } catch (err) {
     console.warn('[Subscription] Server approval error, falling back to local:', err);
-    return approveSubscriptionRequest(requestId, approvedBy);
+    return {success:false,message:'Server authorization or connection failed; no request was approved.'};
   }
 }
 
@@ -278,7 +274,7 @@ export async function unapproveSubscriptionRequestOnServer(
   reason: string = 'Access revoked by administrator'
 ): Promise<{ success: boolean; request?: SubscriptionPaymentRequest; message: string }> {
   try {
-    const res = await fetch('/api/subscription/unapprove', {
+    const res = await adminFetch('/api/subscription/unapprove', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: requestId, reason }),
@@ -293,7 +289,7 @@ export async function unapproveSubscriptionRequestOnServer(
     console.warn('[Subscription] Server unapprove error, falling back to local:', err);
   }
 
-  return unapproveSubscriptionRequest(requestId, reason);
+  return {success:false,message:'Server did not confirm revocation. Sign in as administrator and retry.'};
 }
 
 /**
@@ -348,7 +344,7 @@ export async function rejectSubscriptionRequestOnServer(
   adminNotes?: string
 ): Promise<{ success: boolean; request?: SubscriptionPaymentRequest; message: string }> {
   try {
-    const res = await fetch('/api/subscription/reject', {
+    const res = await adminFetch('/api/subscription/reject', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: requestId, reason, adminNotes: adminNotes || reason }),
@@ -363,7 +359,7 @@ export async function rejectSubscriptionRequestOnServer(
     console.warn('[Subscription] Server rejection fallback:', err);
   }
 
-  return rejectSubscriptionRequest(requestId, adminNotes || reason);
+  return {success:false,message:'Server did not confirm rejection. Sign in as administrator and retry.'};
 }
 
 /**
@@ -412,7 +408,7 @@ export async function deleteSubscriptionRequestOnServer(
   requestId: string
 ): Promise<{ success: boolean; message: string }> {
   try {
-    const res = await fetch(`/api/subscription/request/${encodeURIComponent(requestId)}`, {
+    const res = await adminFetch(`/api/subscription/request/${encodeURIComponent(requestId)}`, {
       method: 'DELETE',
     });
     const data = await res.json();
@@ -425,9 +421,7 @@ export async function deleteSubscriptionRequestOnServer(
     console.warn('[Subscription] Server delete error:', err);
   }
 
-  const requests = getSubscriptionRequests().filter((r) => r.id !== requestId);
-  saveSubscriptionRequests(requests);
-  return { success: true, message: `Request ${requestId} deleted.` };
+  return {success:false,message:'Server did not confirm deletion.'};
 }
 
 /**
@@ -439,7 +433,7 @@ export async function clearAllSubscriptionRequestsOnServer(): Promise<{
   message: string;
 }> {
   try {
-    const res = await fetch('/api/subscription/clear-all', {
+    const res = await adminFetch('/api/subscription/clear-all', {
       method: 'POST',
     });
     const data = await res.json();
@@ -451,8 +445,7 @@ export async function clearAllSubscriptionRequestsOnServer(): Promise<{
     console.warn('[Subscription] Server clear-all error:', err);
   }
 
-  saveSubscriptionRequests([]);
-  return { success: true, removedCount: 0, message: 'All requests cleared.' };
+  return {success:false,removedCount:0,message:'Server did not confirm deletion.'};
 }
 
 export interface ManualDirectApproveOptions {
@@ -479,7 +472,7 @@ export async function manualDirectApproveUserOnServer(
   notes: string = 'Direct administrative authorization'
 ): Promise<SubscriptionPaymentRequest> {
   try {
-    const res = await fetch('/api/subscription/manual-approve', {
+    const res = await adminFetch('/api/subscription/manual-approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -500,7 +493,7 @@ export async function manualDirectApproveUserOnServer(
     console.warn('[Subscription] Direct approve server fallback:', err);
   }
 
-  return manualDirectApproveUser(email, userName, tier, durationMonths, approvedBy, notes);
+  throw new Error('Server did not confirm approval. Sign in as administrator and retry.');
 }
 
 /**
@@ -713,7 +706,7 @@ export async function fetchEmailTemplates(): Promise<{
   placeholders: TemplatePlaceholderInfo[];
 }> {
   try {
-    const res = await fetch('/api/subscription/email-templates');
+    const res = await adminFetch('/api/subscription/email-templates');
     if (res.ok) {
       const data = await res.json();
       if (data.success && data.templates) {
@@ -754,7 +747,7 @@ export async function saveEmailTemplatesOnServer(
   updatedBy: string = 'admin@arinaplatform.com'
 ): Promise<{ success: boolean; message: string; templates?: EmailTemplatesConfig }> {
   try {
-    const res = await fetch('/api/subscription/email-templates', {
+    const res = await adminFetch('/api/subscription/email-templates', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -781,7 +774,7 @@ export async function resetEmailTemplatesOnServer(
   updatedBy: string = 'admin@arinaplatform.com'
 ): Promise<{ success: boolean; message: string; templates?: EmailTemplatesConfig }> {
   try {
-    const res = await fetch('/api/subscription/email-templates/reset', {
+    const res = await adminFetch('/api/subscription/email-templates/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ updatedBy }),
@@ -814,7 +807,7 @@ export async function previewEmailTemplateOnServer(
   };
 }> {
   try {
-    const res = await fetch('/api/subscription/email-templates/preview', {
+    const res = await adminFetch('/api/subscription/email-templates/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type, overrides, sampleVars }),
@@ -835,7 +828,7 @@ export async function testDispatchEmailTemplate(
   customTemplates?: Partial<EmailTemplatesConfig>
 ): Promise<{ success: boolean; message: string; mode?: string }> {
   try {
-    const res = await fetch('/api/subscription/email-templates/test-dispatch', {
+    const res = await adminFetch('/api/subscription/email-templates/test-dispatch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type, recipientEmail, customTemplates }),

@@ -154,7 +154,14 @@ test('classifies GREEN when MACD rises 2+ sessions, histogram confirms, and >=2 
     110.5,
   ];
   const candles = buildDailySeries(closes, '2026-02-19', {
-    volume: (i) => (i >= closes.length - 3 ? 35_000 : 10_000),
+    volume: (i) =>
+      i === closes.length - 1
+        ? 40_000
+        : i === closes.length - 2
+          ? 45_000
+          : i >= closes.length - 3
+            ? 35_000
+            : 10_000,
     closePos: 0.92,
   });
   // Ensure latest candles close firmly green
@@ -169,6 +176,7 @@ test('classifies GREEN when MACD rises 2+ sessions, histogram confirms, and >=2 
 
   assert.equal(row.signal, 'GREEN');
   assert.equal(row.macdDirection, 'RISING');
+  assert.ok(row.volume !== null && row.volumeHigh10 !== null && row.volume < row.volumeHigh10);
   assert.ok(row.confirmations.length >= 2);
   assert.ok(row.priceEstimates && row.priceEstimates.kind === 'GREEN');
   assert.ok(row.priceEstimates.buyRangeLow <= row.priceEstimates.buyRangeHigh);
@@ -264,4 +272,18 @@ test('withholds price estimates when history is insufficient, flat (ATR 0), or l
   const zeroVolRow = result.rows.find((r) => r.code === 'ZERO_VOL');
   assert.equal(zeroVolRow?.cmf20, null);
   assert.equal(zeroVolRow?.signal, 'NEUTRAL — WAIT');
+});
+
+
+test('includes completed same-day candle after DSE close, not before', () => {
+  const candles = buildDailySeries(Array.from({length:50},(_,i)=>100+i*0.1),'2026-02-19');
+  const last = {date:'2026-02-22',open:105,high:107,low:104,close:106,volume:50000};
+  const company = makeCompany('CLOSED-DAY', [...candles,last]);
+  assert.equal(scanMacdIndicator([company],new Date('2026-02-22T08:00:00Z')).rows[0].dataDate,'2026-02-19');
+  assert.equal(scanMacdIndicator([company],new Date('2026-02-22T09:00:00Z')).rows[0].dataDate,'2026-02-22');
+});
+test('rejects benchmark source even when candles are unmarked', () => {
+  const c = makeCompany('DEMO',buildDailySeries(Array(50).fill(100),'2026-02-19'));
+  c.dataSource='SEED_BENCHMARK';
+  assert.equal(scanMacdIndicator([c],now).rows[0].signal,'INSUFFICIENT VERIFIED DATA');
 });

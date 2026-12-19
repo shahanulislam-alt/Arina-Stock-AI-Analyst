@@ -1,6 +1,6 @@
 import React from 'react';
 import { 
-  Lock, Crown, Sparkles, CheckCircle2, Shield, Smartphone, 
+  Lock, Crown, CheckCircle2, Shield, Smartphone, 
   ArrowRight, LogIn, TrendingUp, Zap, BarChart2, Layers 
 } from 'lucide-react';
 import { UserProfile } from '../types/auth.js';
@@ -11,8 +11,6 @@ interface SubscriptionLockViewProps {
   currentUser: UserProfile | null;
   onOpenAuth: () => void;
   onOpenPayment: () => void;
-  onActivateDemoPro?: () => void;
-  onLoginAsOwner?: () => void;
 }
 
 export const SubscriptionLockView: React.FC<SubscriptionLockViewProps> = ({
@@ -21,8 +19,6 @@ export const SubscriptionLockView: React.FC<SubscriptionLockViewProps> = ({
   currentUser,
   onOpenAuth,
   onOpenPayment,
-  onActivateDemoPro,
-  onLoginAsOwner,
 }) => {
   return (
     <div className="max-w-4xl mx-auto my-8 px-4">
@@ -129,27 +125,6 @@ export const SubscriptionLockView: React.FC<SubscriptionLockViewProps> = ({
             </button>
           )}
 
-          {onLoginAsOwner && (
-            <button
-              onClick={onLoginAsOwner}
-              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-3.5 rounded-xl bg-purple-950/90 hover:bg-purple-900 text-purple-200 font-bold text-xs border border-purple-700 shadow-md transition"
-              title="1-Click Owner VIP Unlock"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300 animate-pulse" />
-              <span>Owner Unlock</span>
-            </button>
-          )}
-
-          {onActivateDemoPro && (
-            <button
-              onClick={onActivateDemoPro}
-              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-3.5 rounded-xl bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 font-semibold text-xs border border-indigo-800 transition"
-              title="Instant Pro Demo Evaluation"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              <span>1-Click Test Pro Pass</span>
-            </button>
-          )}
         </div>
 
         {/* Trust Badges */}

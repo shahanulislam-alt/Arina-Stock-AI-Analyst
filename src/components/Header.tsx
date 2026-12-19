@@ -37,7 +37,6 @@ interface HeaderProps {
   onOpenSchedule: () => void;
   onOpenPayment?: () => void;
   onOpenApprovals?: () => void;
-  onLoginAsOwner?: () => void;
   isOwner?: boolean;
   nextUpdateSec?: number;
   marketStatusIndicator?: string;
@@ -63,7 +62,6 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSchedule,
   onOpenPayment,
   onOpenApprovals,
-  onLoginAsOwner,
   isOwner = false,
   nextUpdateSec = 60,
   marketStatusIndicator = 'LIVE',
@@ -426,19 +424,6 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              {onLoginAsOwner && (
-                <button
-                  type="button"
-                  onClick={onLoginAsOwner}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md border border-purple-400/30 transition transform hover:-translate-y-0.5"
-                  title="Owner VIP 1-Click Access"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300 animate-pulse" />
-                  <span className="hidden sm:inline">Owner Access</span>
-                  <span className="sm:hidden">Owner VIP</span>
-                </button>
-              )}
-
               <button
                 onClick={onOpenAuth}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-md transition"

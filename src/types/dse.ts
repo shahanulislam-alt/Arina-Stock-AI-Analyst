@@ -393,6 +393,7 @@ export interface BacktestResult {
   profitFactor: number;
   expectedReturnPerTradePct: number;
   maxDrawdownPct: number;
+  drawdownSampleTrades?: number;
   target1HitRatePct: number; // Frequency reaching +5% in 7-10 sessions
   target2HitRatePct: number; // Frequency reaching +10% in 7-10 sessions
   trades: BacktestTrade[];
@@ -403,7 +404,7 @@ export interface BacktestResult {
     avgReturnPct: number;
   }[];
   assumptions: {
-    brokerageFeePct: number; // e.g. 0.4% per round trip (0.2% buy + 0.2% sell)
+    brokerageFeePct: number; // percentage per side
     slippagePct: number; // e.g. 0.2%
     holdingMaxSessions: number; // 10
   };

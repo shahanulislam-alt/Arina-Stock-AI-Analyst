@@ -44,6 +44,7 @@ import {
   MIN_EXPECTED_QUOTES,
   LiveQuote,
   LiveSnapshot,
+  isPlausibleSessionDate,
 } from './dseLiveFeed.js';
 import { isCloudflareWorker, runtimeHooks } from './runtime.js';
 import { generateLongTermInvestmentCandidates } from '../utils/longTermEngine.js';
@@ -61,6 +62,8 @@ import { buildDeterministicChatGptThesis } from '../utils/chatGptEngine.js';
 import { historicalPriceDb } from './historicalPriceDb.js';
 import { runOlhcChronologicalBacktest } from '../utils/olhcBacktestEngine.js';
 import { subscriptionStore } from './subscriptionStore.js';
+import { publicRequestSummary, stripSubscriptionSecrets } from './subscriptionResponse.js';
+import { requiresAdmin, isAdminEmail, validAdminPassword, MIN_ADMIN_PASSWORD_LENGTH, issueAdminSession, verifyAdminSession, readAdminCookie, ADMIN_COOKIE, ADMIN_SESSION_SECONDS } from './adminAccess.js';
 import { subscriptionEmailService, TEMPLATE_PLACEHOLDERS } from './subscriptionEmailService.js';
 import {
   runFullQuantumUniverseScan,
@@ -80,6 +83,48 @@ const __dirname = __filename ? path.dirname(__filename) : '';
 const rootDir = process.cwd();
 
 export const app = express();
+
+// Admin authorization depends on a server-signed session, not local browser roles.
+function adminSessionEmail(req:Request){
+  return verifyAdminSession(readAdminCookie(req.get('cookie')),process.env.ADMIN_API_TOKEN,process.env.ADMIN_LOGIN_PASSWORD);
+}
+function adminSameOrigin(req:Request){
+  const site=req.get('sec-fetch-site');
+  if(site&&site!=='same-origin'&&site!=='none')return false;
+  const origin=req.get('origin');
+  if(origin){try{return new URL(origin).host===req.get('host');}catch{return false;}}
+  return true;
+}
+app.use((req,res,next)=>{
+  const p=req.path.toLowerCase().replace(/\/+$/,'');
+  if(p==='/api/subscription/approve-by-link'||p==='/api/subscription/reject-by-link'){
+    return res.status(410).json({success:false,message:'Open the Approval Desk and sign in to review the request.'});
+  }
+  if(!requiresAdmin(req.method,req.path))return next();
+  res.setHeader('Cache-Control','no-store');
+  if(!adminSameOrigin(req)||!adminSessionEmail(req))return res.status(401).json({success:false,message:'Administrator session required. Please sign in again.'});
+  return next();
+});
+app.get('/api/admin/session',(req,res)=>res.json({success:true,email:adminSessionEmail(req)}));
+app.post('/api/admin/login',express.json({limit:'8kb'}),(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  if(!adminSameOrigin(req))return res.status(403).json({success:false,code:'ORIGIN_REJECTED',message:'Sign in from the application website.'});
+  if(!isAdminEmail(req.body?.email))return res.status(401).json({success:false,code:'INVALID_CREDENTIALS',message:'Administrator sign-in failed.'});
+  const password=process.env.ADMIN_LOGIN_PASSWORD;
+  const signingKey=process.env.ADMIN_API_TOKEN;
+  if(!password||password.length<MIN_ADMIN_PASSWORD_LENGTH||!signingKey||signingKey.length<32)return res.status(503).json({success:false,code:'ADMIN_CONFIG_REQUIRED',message:'Administrator runtime configuration is unavailable.'});
+  if(!validAdminPassword(password,req.body?.password))return res.status(401).json({success:false,code:'INVALID_CREDENTIALS',message:'Administrator sign-in failed.'});
+  const session=issueAdminSession(req.body.email,process.env.ADMIN_API_TOKEN,process.env.ADMIN_LOGIN_PASSWORD);
+  if(!session)return res.status(503).json({success:false,message:'Administrator login is not configured.'});
+  res.setHeader('Set-Cookie',ADMIN_COOKIE+'='+session+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+ADMIN_SESSION_SECONDS);
+  return res.json({success:true,email:req.body.email.trim().toLowerCase()});
+});
+app.post('/api/admin/logout',(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  if(!adminSameOrigin(req))return res.status(403).json({success:false});
+  res.setHeader('Set-Cookie',ADMIN_COOKIE+'=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0');
+  return res.json({success:true});
+});
 
 // Parse port with priority: process.env.PORT (Cloud Run / deployment) -> CLI flag -> default 3000
 const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
@@ -313,7 +358,11 @@ function markFeedFailure(err: unknown): void {
  * Every figure written here comes from DSE (or is a plain difference/sum of DSE figures).
  */
 function applySnapshot(snapshot: LiveSnapshot): { updatedCount: number } {
-  const sessionDate = snapshot.summary.marketDate ?? getDhakaTime().dateStr;
+  const sessionDate = snapshot.summary.marketDate;
+  if (!sessionDate || !isPlausibleSessionDate(sessionDate,new Date(snapshot.fetchedAtIso))) {
+    markFeedFailure(new Error('Snapshot session date unverified; no candles were written.'));
+    return {updatedCount:0};
+  }
   const nowBst = snapshot.fetchedAtBst;
   const quoteMap = new Map<string, LiveQuote>(snapshot.quotes.map((q) => [q.code, q]));
 
@@ -992,6 +1041,7 @@ app.post('/api/dse/feed-live-quotes', async (req: Request, res: Response) => {
   }
 
   const snapshot = snapshotFromExternalFeed(body);
+  if (!snapshot.summary.marketDate) return res.status(422).json({success:false,message:'A valid source trading-session date is required.'});
   if (snapshot.quotes.length < MIN_EXPECTED_QUOTES) {
     return res.status(422).json({
       success: false,
@@ -2217,11 +2267,11 @@ app.get('/api/subscription/requests', (_req: Request, res: Response) => {
 
   res.json({
     success: true,
-    requests,
+    requests: requests.map(stripSubscriptionSecrets),
     pendingCount,
     totalCount: requests.length,
     approvedCount: requests.filter((r) => r.status === 'APPROVED').length,
-    approvedUsers,
+    approvedUsers: approvedUsers.map(stripSubscriptionSecrets),
   });
 });
 
@@ -2233,7 +2283,7 @@ app.get('/api/subscription/requests', (_req: Request, res: Response) => {
  * 3. The admin can approve or decline
  */
 app.post('/api/auth/register-request', async (req: Request, res: Response) => {
-  const { name, email, password, notes = '' } = req.body;
+  const { name, email, notes = '' } = req.body;
 
   if (!email) {
     return res.status(400).json({ success: false, message: 'Email address is required to register.' });
@@ -2243,7 +2293,8 @@ app.post('/api/auth/register-request', async (req: Request, res: Response) => {
   const newReq = subscriptionStore.createSignUpRequest({
     email,
     userName: name || email.split('@')[0],
-    passwordHash: password || 'Registered@2026',
+    // Existing login is browser-local; never persist the submitted plaintext password on the server.
+    passwordHash: '',
     notes,
   });
 
@@ -2271,9 +2322,9 @@ app.post('/api/auth/register-request', async (req: Request, res: Response) => {
 
   res.json({
     success: true,
-    request: newReq,
+    request: publicRequestSummary(newReq),
     message: `Sign-up request received! An authorization email has been dispatched to admin@arinaplatform.com. The administrator will review and approve your account.`,
-    emailResult,
+    emailResult: emailResult ? { delivered: Boolean(emailResult.delivered) } : undefined,
   });
 });
 
@@ -2342,9 +2393,9 @@ app.post('/api/subscription/request', async (req: Request, res: Response) => {
 
   res.json({
     success: true,
-    request: newReq,
+    request: publicRequestSummary(newReq),
     message: `Subscription request submitted successfully! An authorization approval email has been sent to admin@arinaplatform.com. Access will be activated upon admin approval.`,
-    emailResult,
+    emailResult: emailResult ? { delivered: Boolean(emailResult.delivered) } : undefined,
   });
 });
 
@@ -2615,7 +2666,7 @@ app.post('/api/subscription/manual-approve', async (req: Request, res: Response)
 
   res.json({
     success: true,
-    request: newReq,
+    request: publicRequestSummary(newReq),
     message: `Direct subscription authorization granted for ${email}! Access active.`,
   });
 });
@@ -2625,7 +2676,8 @@ app.post('/api/subscription/manual-approve', async (req: Request, res: Response)
  * Checks if a user has an active, authorized subscription
  */
 app.get('/api/subscription/status', (req: Request, res: Response) => {
-  const email = (req.query.email as string || '').trim().toLowerCase();
+  res.setHeader('Cache-Control','no-store');
+  const email = typeof req.query.email==='string'?req.query.email.trim().toLowerCase():'';
 
   if (!email) {
     return res.json({
@@ -2637,8 +2689,9 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
     });
   }
 
-  // Admins always have lifetime Institutional VIP access
-  if (email === 'admin@arinaplatform.com' || email === 'shahanul.islam@gmail.com') {
+  // Administrative status cannot be established by an email query alone.
+  if (isAdminEmail(email)) {
+    if(adminSessionEmail(req)!==email)return res.status(401).json({success:false,isApproved:false,isSubscribed:false,status:'UNAUTHENTICATED'});
     return res.json({
       success: true,
       email,
@@ -2665,10 +2718,7 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
       tier: approvedUser.tier,
       status: 'ACTIVE',
       planName: approvedUser.planName,
-      approvedAt: approvedUser.approvedAt,
-      approvedBy: approvedUser.approvedBy,
       expiresAt: approvedUser.expiresAt,
-      latestRequest,
     });
   }
 
@@ -2679,7 +2729,6 @@ app.get('/api/subscription/status', (req: Request, res: Response) => {
     isApproved: false,
     tier: 'FREE',
     status: latestRequest ? latestRequest.status : 'INACTIVE',
-    latestRequest,
   });
 });
 
