@@ -157,7 +157,12 @@ export default {
   },
 
   /** Cron Trigger: fetch REAL data from DSE and store it. On failure keep the last good snapshot and record the error. */
-  async scheduled(): Promise<void> {
+  async scheduled(event: {cron:string}): Promise<void> {
+    // Retry after the close only while a scheduled refresh has failed.
+    if (event?.cron === '*/3 9-12 * * SUN-THU') {
+      const status = await readJson<FeedStatus>(KEY_STATUS);
+      if (!status?.lastError || (status.lastErrorAt && Date.now()-Date.parse(status.lastErrorAt)<120000)) return;
+    }
     try {
       const snapshot = await fetchLiveSnapshot();
       await saveSnapshot(snapshot);

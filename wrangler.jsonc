@@ -21,6 +21,7 @@
     "crons": [
       "* 4-8 * * SUN-THU",   // every minute during the session (a little past close)
       "0 10,12 * * SUN-THU", // 16:30 and 18:30 Dhaka reconciliation
+      "*/3 9-12 * * SUN-THU", // retries only while the feed reports an error
       "30 9 * * SUN-THU"     // 15:30 Dhaka: pick up the final end-of-day figures
     ]
   },

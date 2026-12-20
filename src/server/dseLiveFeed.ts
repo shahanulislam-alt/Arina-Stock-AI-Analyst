@@ -680,9 +680,16 @@ async function readSession(base: string, now: Date, legacy: boolean): Promise<Li
   const warnings: string[] = [];
   const source: SnapshotSource = legacy ? 'DSE_LEGACY_HTML' : 'DSE_JSON_API';
   const from = new Date(now.getTime() - 14 * 86_400_000);
+  let priceFields = '';
   const [prices, officialRes, marketRes] = await Promise.allSettled([
     legacy ? fetchText(DSE_LEGACY_PRICE_URL, 'text/html,*/*', 7500, 0).then(parseLegacyHtml)
-           : fetchJson(`${base}/api/live/prices`, 7500, 0).then(parsePricesPayload),
+           : fetchJson(`${base}/api/live/prices`, 7500, 0).then(raw => {
+              const root = (raw || {}) as Row;
+              const first = normalizeRows(raw)[0] || {};
+              priceFields = [Object.keys(root).slice(0,8).join(','), Object.keys(first).slice(0,25).join(','),
+                ...[root,first].flatMap(row=>Object.entries(row).filter(([k,v])=>/date|time|asof/i.test(k)&&['number','string'].includes(typeof v)).map(([k,v])=>k+'='+String(v).slice(0,32)))].join('/');
+              return parsePricesPayload(raw);
+           }),
     fetchJson(`${base}/api/live/recent-market-info?from=${isoDay(from)}&to=${isoDay(now)}`, 7500, 0),
     fetchJson(`${base}/api/live/market`, 7500, 0),
   ]);
@@ -700,9 +707,16 @@ async function readSession(base: string, now: Date, legacy: boolean): Promise<Li
   const summary = buildSummary(parsed, officialRows, market, now);
   const local = getDhakaTime(now);
   const minutes = local.hours * 60 + local.minutes;
-  if (minutes >= 600 && minutes < 870 && isPlausibleSessionDate(local.dateStr, now)
-      && summary.marketDate !== local.dateStr) throw Error('Current DSE session not verified');
-  if (!summary.marketDate) throw new Error('DSE price rows could not be matched to a valid trading-session date');
+  if (!summary.marketDate || (minutes >= 600 && isPlausibleSessionDate(local.dateStr, now)
+      && summary.marketDate !== local.dateStr)) {
+    const daily = officialRows[0], t = market?.totals;
+    const detail = [legacy ? 'legacy' : 'host'+(DSE_API_BASES.indexOf(base)+1),
+      'quotes='+parsed.quotes.length, 'volume/valueMn/trades='+[parsed.sums.volume,round2(parsed.sums.valueMn),parsed.sums.trades].join('/'),
+      'market='+[market?.sessionDate,market?.phase,t?.volume,t?.turnoverMn,t?.trades].join('/'),
+      'daily='+[daily?.date,daily?.volume,daily?.valueMn,daily?.trades].join('/'),
+      'responses='+marketRes.status+'/'+officialRes.status].join(' ');
+    throw Error('Unverified DSE date: '+detail+(base===DSE_API_BASES[0]&&!legacy?' fields='+priceFields.slice(0,320):''));
+  }
   if (summary.indicesSource === 'UNAVAILABLE') warnings.push('DSEX/DS30/DSES not available from DSE');
   if (summary.totalsSource === 'SUM_OF_ROWS') {
     warnings.push('Official daily totals did not match the live rows; totals are the sum of live rows');
