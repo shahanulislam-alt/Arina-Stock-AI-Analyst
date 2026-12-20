@@ -327,3 +327,24 @@ test('after midnight the date must come from matching session data, not fetch ti
  assert.equal(resolveSessionDate('2026-12-10',true,now),null);
  assert.equal(isPlausibleSessionDate('2026-12-11',new Date('2026-12-11T10:00:00Z')),false);
 });
+
+test('retries inconsistent DSE totals and rejects a previous session even after the close', async () => {
+  const original = globalThis.fetch;
+  let stale = false;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    const n = MIN_EXPECTED_QUOTES + 50;
+    if (url.endsWith('/prices')) return Response.json(pricesPayload(n));
+    if (url.endsWith('/market')) return Response.json({
+      session: {date: stale ? '2026-12-17' : '2026-12-20', phase: 'closed'},
+      totals: {volume: url.startsWith('https://www.') ? n*1000 : 1, turnover: n*1.5, trades:n*10}
+    });
+    return Response.json([]);
+  };
+  try {
+    const now = new Date('2026-12-20T10:00:00Z');
+    assert.equal((await fetchLiveSnapshot(now)).summary.marketDate, '2026-12-20');
+    stale = true;
+    await assert.rejects(fetchLiveSnapshot(now), /Unverified DSE date/);
+  } finally { globalThis.fetch = original; }
+});

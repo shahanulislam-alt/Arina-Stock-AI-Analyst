@@ -597,7 +597,13 @@ export default function App() {
           <main data-view={activeTab} className="w-full min-w-0">
           <ViewBoundary key={activeTab}>
           <React.Suspense fallback={<p role="status" className="p-6 text-cyan-200">{language==="bn"?"লোড হচ্ছে…":"Loading tool…"}</p>}>
-          {!demo&&(isSubscribed||activeTab==="overview")&&activeTab!=="payment"&&activeTab!=="approvals"&&(feedError||overview.freshnessStatus==="STALE")&&<div role="status" className="rounded-xl bg-amber-950 text-amber-100 text-sm p-3 mb-3">Data may be out of date. Check the session date before using these figures.</div>}
+          {!demo&&(isSubscribed||activeTab==="overview")&&activeTab!=="payment"&&activeTab!=="approvals"&&(feedError||overview.freshnessStatus==="STALE")&&<div role="status" className="rounded-xl bg-amber-950 text-amber-100 text-sm p-3 mb-3"><strong>{language==="bn"?"পুরোনো তথ্য":"Stale prices"}</strong>
+            <span className="ml-2">{language==="bn"?"সর্বশেষ যাচাই":"Last verified"} {overview.lastSuccessfulFetchBst || overview.dataTimestampBst}</span>
+            <p>{language==="bn"?"নতুন দাম যাচাই করা যায়নি। এই দাম লাইভ নয়।":"The latest update could not be verified. These prices are not live."}</p>
+            {isOwner && (feedError || overview.feedError) && <details className="mt-2">
+              <summary className="cursor-pointer">{language==="bn"?"ত্রুটির বিবরণ":"Feed diagnostics"}</summary>
+              <p className="mt-1 break-words font-mono text-xs">{feedError || overview.feedError}</p>
+            </details>}</div>}
         {/* Unsubscribed / Unauthenticated Paywall: only Market Overview and Payment Gateway are accessible without active subscription */}
         {!isSubscribed && activeTab !== 'overview' && activeTab !== 'payment' ? (
           <SubscriptionLockView

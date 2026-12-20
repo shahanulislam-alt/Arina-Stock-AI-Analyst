@@ -672,7 +672,7 @@ export async function fetchLiveSnapshot(now: Date = new Date()): Promise<LiveSna
   try {
     return await readSession(DSE_API_BASES[0], now, true);
   } catch (error) {
-    throw new Error([...errors, String(error)].join(' | '));
+    throw new Error('DSE feed unavailable: '+[...errors, String(error)].join(' | '));
   }
 }
 

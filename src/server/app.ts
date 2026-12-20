@@ -296,7 +296,7 @@ function currentOverview():MarketOverviewData {
   if(marketOverview.dataSource==="CSV_XLSX_IMPORT")return marketOverview;
   if(!lastSnapshot)return {...marketOverview,dataSource:'SEED_BENCHMARK',freshnessStatus:'STALE'};
   if(staleSnapshot(lastSnapshot.summary.marketDate!,lastSnapshot.fetchedAtIso,marketOverview.marketStatus==='OPEN',getDseSessionStatus().isContinuousSession)){
-    return {...marketOverview,freshnessStatus:'STALE',feedError:'Snapshot outside the live refresh window.'};
+    return {...marketOverview,freshnessStatus:'STALE',feedError:lastFetchError || 'Snapshot outside the live refresh window.'};
   }
   return marketOverview;
 }
@@ -3025,7 +3025,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
       indicesAvailable: marketOverview.indicesAvailable ?? false,
       historyHasSyntheticCandles: marketOverview.historyHasSyntheticCandles ?? false,
       equitiesTrackedCount: dseCompanies.length,
-      freshnessStatus: marketOverview.freshnessStatus,
+      freshnessStatus: currentOverview().freshnessStatus,
       rateLimitCircuitBreaker: (Date.now() < backoffUntilMs || Date.now() < geminiBackoffUntilMs) ? 'ACTIVE_BACKOFF' : 'CLEAR',
     },
     integrations: {

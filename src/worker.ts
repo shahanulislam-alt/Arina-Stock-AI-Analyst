@@ -42,6 +42,7 @@ let lastHydrateMs = 0;
 let appliedSnapshotIso: string | null = null;
 let appliedSubsRev = 0;
 let lastBootstrapMs = 0;
+let overdue = false;
 /** If KV has no snapshot yet, try to fetch one at most this often per instance. */
 const BOOTSTRAP_INTERVAL_MS = 5 * 60_000;
 
@@ -98,6 +99,10 @@ async function hydrate(app: AppModule): Promise<void> {
     if (app.applySnapshotFromWorker(snapshot).updatedCount > 0) appliedSnapshotIso = snapshot.fetchedAtIso;
   }
   lastHydrateMs = Math.max(lastHydrateMs, now);
+  const attempted = Math.max(Date.parse(appliedSnapshotIso || '') || 0, Date.parse(status?.lastErrorAt || '') || 0);
+  const local = new Date(now+21600000);
+  overdue = local.getUTCDay() <= 4 && local.getUTCHours() >= 10 && local.getUTCHours() < 19
+    && now-attempted > BOOTSTRAP_INTERVAL_MS && (Boolean(status?.lastError) || local.getUTCHours()<15);
   if (status?.lastError && (!status.lastErrorAt || !appliedSnapshotIso || Date.parse(status.lastErrorAt) >= Date.parse(appliedSnapshotIso))) app.markFeedFailureFromWorker(status.lastError);
 
   if (subs && subs.rev > appliedSubsRev) {
@@ -115,8 +120,7 @@ async function bootstrapSnapshot(app: AppModule): Promise<void> {
     const snapshot = await fetchLiveSnapshot();
     await saveSnapshot(snapshot);
     await env.STATE.put(KEY_STATUS, JSON.stringify({ lastSuccessAt: snapshot.fetchedAtBst, lastError: null } satisfies FeedStatus));
-    app.applySnapshotFromWorker(snapshot);
-    appliedSnapshotIso = snapshot.fetchedAtIso;
+    if (app.applySnapshotFromWorker(snapshot).updatedCount > 0) appliedSnapshotIso = snapshot.fetchedAtIso;
     console.log(`[Bootstrap] stored snapshot: ${snapshot.quotes.length} quotes, source ${snapshot.source}`);
   } catch (err) {
     const message = (err as Error)?.message || String(err);
@@ -144,7 +148,7 @@ export default {
     if (workerEnv && typeof workerEnv === 'object') { Object.assign(process.env, workerEnv); }
     const { app, handler } = await init();
     await hydrate(app);
-    if (!appliedSnapshotIso && Date.now() - lastBootstrapMs > BOOTSTRAP_INTERVAL_MS && new URL(request.url).pathname.startsWith('/api/')) {
+    if ((!appliedSnapshotIso || (overdue && new URL(request.url).pathname === '/api/dse/data')) && Date.now() - lastBootstrapMs > BOOTSTRAP_INTERVAL_MS && new URL(request.url).pathname.startsWith('/api/')) {
       lastBootstrapMs = Date.now();
       const work = bootstrapSnapshot(app);
       const waitUntil = (ctx as { waitUntil?: (p: Promise<unknown>) => void } | undefined)?.waitUntil;
@@ -157,9 +161,13 @@ export default {
   },
 
   /** Cron Trigger: fetch REAL data from DSE and store it. On failure keep the last good snapshot and record the error. */
-  async scheduled(event: {cron:string}): Promise<void> {
+  async scheduled(event: {cron:string; scheduledTime:number}): Promise<void> {
     // Retry after the close only while a scheduled refresh has failed.
     if (event?.cron === '*/3 9-12 * * SUN-THU') {
+      const utc = new Date(event.scheduledTime);
+      // A regular reconciliation already runs at these times.
+      if ((utc.getUTCHours() === 9 && utc.getUTCMinutes() === 30) ||
+          ([10,12].includes(utc.getUTCHours()) && utc.getUTCMinutes() === 0)) return;
       const status = await readJson<FeedStatus>(KEY_STATUS);
       if (!status?.lastError || (status.lastErrorAt && Date.now()-Date.parse(status.lastErrorAt)<120000)) return;
     }
