@@ -680,14 +680,12 @@ async function readSession(base: string, now: Date, legacy: boolean): Promise<Li
   const warnings: string[] = [];
   const source: SnapshotSource = legacy ? 'DSE_LEGACY_HTML' : 'DSE_JSON_API';
   const from = new Date(now.getTime() - 14 * 86_400_000);
-  let priceFields = '';
+  let priceSession: MarketPayloadInfo | null = null;
   const [prices, officialRes, marketRes] = await Promise.allSettled([
     legacy ? fetchText(DSE_LEGACY_PRICE_URL, 'text/html,*/*', 7500, 0).then(parseLegacyHtml)
            : fetchJson(`${base}/api/live/prices`, 7500, 0).then(raw => {
               const root = (raw || {}) as Row;
-              const first = normalizeRows(raw)[0] || {};
-              priceFields = [Object.keys(root).slice(0,8).join(','), Object.keys(first).slice(0,25).join(','),
-                ...[root,first].flatMap(row=>Object.entries(row).filter(([k,v])=>/date|time|asof/i.test(k)&&['number','string'].includes(typeof v)).map(([k,v])=>k+'='+String(v).slice(0,32)))].join('/');
+              priceSession = extractMarketPayload({session:root.session});
               return parsePricesPayload(raw);
            }),
     fetchJson(`${base}/api/live/recent-market-info?from=${isoDay(from)}&to=${isoDay(now)}`, 7500, 0),
@@ -704,18 +702,54 @@ async function readSession(base: string, now: Date, legacy: boolean): Promise<Li
   if (marketRes.status === 'fulfilled') market = extractMarketPayload(marketRes.value);
   else warnings.push(`live market endpoint unavailable: ${marketRes.reason?.message || marketRes.reason}`);
 
+  const stamp = priceSession as MarketPayloadInfo | null;
   const summary = buildSummary(parsed, officialRows, market, now);
   const local = getDhakaTime(now);
   const minutes = local.hours * 60 + local.minutes;
+  const today = local.dateStr;
+  const daily = officialRows[0], totals = market?.totals;
+  const phase = market?.phase?.toLowerCase();
+  const closed = phase === 'closed' && market?.isOpen !== true;
+  const live = phase === 'open' || phase === 'continuous';
+  const sameSession = stamp?.sessionDate === today && market?.sessionDate === today;
+  if (stamp?.sessionDate && (stamp.sessionDate !== (market?.sessionDate || summary.marketDate)
+      || !isPlausibleSessionDate(stamp.sessionDate,now))) throw Error('Conflicting DSE price session date');
+  if (stamp?.phase && phase && stamp.phase.toLowerCase() !== phase) throw Error('DSE session phases disagree');
+  // The quote table and exchange-wide totals can have different coverage.
+  // Use direct DSE session evidence plus trade-count agreement. For closing
+  // data require an independently published daily record matching all totals.
+  const finalConfirmed = closed && daily?.date === today && totals && totals.volume === daily.volume &&
+    totals.trades === daily.trades && totals.turnoverMn === daily.valueMn;
+  const matchingTrades = totals?.trades && parsed.sums.trades > 0 &&
+    within(parsed.sums.trades,totals.trades,closed ? 0.25 : 1);
+  const bounded = totals?.volume && totals.turnoverMn &&
+    within(parsed.sums.volume,totals.volume,15) && within(parsed.sums.valueMn,totals.turnoverMn,15);
+  if (!legacy && market?.sessionDate === today && isPlausibleSessionDate(today,now) &&
+      matchingTrades && bounded && totals && ((live && sameSession && minutes < 870) ||
+        (finalConfirmed && minutes >= 870 && (sameSession || (!stamp?.sessionDate && within(parsed.sums.trades,totals.trades!,0.1)))))) {
+    if (summary.marketDate !== today || summary.totalsSource !== 'DSE_OFFICIAL') {
+      warnings.push('Verified by DSE session and trade count. Exchange-wide totals differ from instrument sums.');
+    }
+    summary.marketDate = today;
+    summary.totalTrades = totals.trades;
+    summary.totalVolumeShares = totals.volume;
+    summary.totalValueMn = totals.turnoverMn;
+    summary.totalsSource = 'DSE_OFFICIAL';
+    if (market.breadth) {
+      summary.advancing = market.breadth.advanced;
+      summary.declining = market.breadth.declined;
+      summary.unchanged = market.breadth.unchanged;
+    }
+  }
   if (!summary.marketDate || (minutes >= 600 && isPlausibleSessionDate(local.dateStr, now)
       && summary.marketDate !== local.dateStr)) {
-    const daily = officialRows[0], t = market?.totals;
+    const t = market?.totals;
     const detail = [legacy ? 'legacy' : 'host'+(DSE_API_BASES.indexOf(base)+1),
       'quotes='+parsed.quotes.length, 'volume/valueMn/trades='+[parsed.sums.volume,round2(parsed.sums.valueMn),parsed.sums.trades].join('/'),
       'market='+[market?.sessionDate,market?.phase,t?.volume,t?.turnoverMn,t?.trades].join('/'),
       'daily='+[daily?.date,daily?.volume,daily?.valueMn,daily?.trades].join('/'),
       'responses='+marketRes.status+'/'+officialRes.status].join(' ');
-    throw Error('Unverified DSE date: '+detail+(base===DSE_API_BASES[0]&&!legacy?' fields='+priceFields.slice(0,320):''));
+    throw Error('Unverified DSE date: '+detail+' priceDate='+(stamp?.sessionDate || 'absent'));
   }
   if (summary.indicesSource === 'UNAVAILABLE') warnings.push('DSEX/DS30/DSES not available from DSE');
   if (summary.totalsSource === 'SUM_OF_ROWS') {

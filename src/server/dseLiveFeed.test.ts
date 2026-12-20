@@ -348,3 +348,38 @@ test('retries inconsistent DSE totals and rejects a previous session even after 
     await assert.rejects(fetchLiveSnapshot(now), /Unverified DSE date/);
   } finally { globalThis.fetch = original; }
 });
+
+test('verified price session survives different board coverage without mislabelling official totals', async () => {
+  const original = globalThis.fetch;
+  const now = new Date('2026-12-20T10:40:00Z');
+  const session = {date:'2026-12-20',phase:'closed'};
+  const prices = {...pricesPayload(200),session:{...session}};
+  const totals = {volume:213000,turnover:324,trades:2001};
+  let dailyTrades = totals.trades;
+  globalThis.fetch = async input => {
+    const url=String(input);
+    if (url.endsWith('/prices')) return Response.json(prices);
+    if (url.endsWith('/market')) return Response.json({session,totals});
+    if (url.includes('recent-market-info')) return Response.json([{date:session.date,volume:totals.volume,value:totals.turnover,trades:dailyTrades}]);
+    return new Response('');
+  };
+  try {
+    const snap=await fetchLiveSnapshot(now);
+    assert.equal(snap.summary.totalVolumeShares,213000);
+    assert.equal(snap.summary.totalValueMn,324);
+    assert.equal(snap.summary.totalTrades,2001);
+    assert.equal(snap.quotes[0].volume,1000);
+    assert.equal(snap.marketPhase,'closed');
+    dailyTrades=1999;
+    await assert.rejects(fetchLiveSnapshot(now));
+    dailyTrades=2001;
+    prices.session.date='2026-12-17';
+    await assert.rejects(fetchLiveSnapshot(now));
+    prices.session.date=session.date;
+    session.phase=prices.session.phase='open';
+    const liveTime=new Date('2026-12-20T06:30:00Z');
+    assert.equal((await fetchLiveSnapshot(liveTime)).marketPhase,'open');
+    totals.trades=2500;
+    await assert.rejects(fetchLiveSnapshot(liveTime));
+  } finally { globalThis.fetch=original; }
+});
