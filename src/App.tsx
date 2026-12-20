@@ -250,7 +250,8 @@ export default function App() {
                 cacheTtlMs: 15_000,
               })
                 .then((data) => {
-                  if (data?.companies) setCompanies(data.companies);
+                  if (!data?.companies?.length || data.overview?.dataSource === 'SEED_BENCHMARK') return;
+                  setCompanies(data.companies);
                   if (data?.overview) {
                   setOverview(data.overview);
                   setMarketStatusIndicator(indicatorFromOverview(data.overview));
@@ -286,20 +287,22 @@ export default function App() {
     // Polling is separate from React state updates: the pause control must stop
     // both network requests and the countdown, and a failed request must not look live.
     let secondsUntilPoll = 60;
+    let nextPollAt = Date.now() + 60000;
     const timer = setInterval(() => {
-      if (autoUpdatePausedRef.current) return;
-      secondsUntilPoll -= 1;
+      if (autoUpdatePausedRef.current) { nextPollAt = Date.now() + secondsUntilPoll * 1000; return; }
+      secondsUntilPoll = Math.ceil((nextPollAt - Date.now()) / 1000);
       if (secondsUntilPoll > 0) {
         setNextUpdateSec(secondsUntilPoll);
         return;
       }
       secondsUntilPoll = 60;
+      nextPollAt = Date.now() + 60000;
       setNextUpdateSec(secondsUntilPoll);
       void throttledFetchWithBackoff<{ success: boolean; companies: DseCompanyData[]; overview: MarketOverviewData }>('/api/dse/data', {
         cacheTtlMs: 10_000,
       })
         .then((data) => {
-          if (!data?.success || !Array.isArray(data.companies) || !data.overview) {
+          if (!data?.success || !Array.isArray(data.companies) || !data.companies.length || !data.overview || data.overview.dataSource === 'SEED_BENCHMARK' || data.companies[0]?.dataSource === 'SEED_BENCHMARK') {
             throw new Error('DSE API returned an incomplete response.');
           }
           setCompanies(data.companies);

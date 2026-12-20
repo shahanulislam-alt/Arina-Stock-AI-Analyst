@@ -659,52 +659,36 @@ export async function fetchOfficialDailyRows(days = 120, now: Date = new Date())
  * Fetch a complete, real snapshot from DSE. Throws if no usable per-instrument data can be obtained.
  */
 export async function fetchLiveSnapshot(now: Date = new Date()): Promise<LiveSnapshot> {
-  const warnings: string[] = [];
-  let parsed: ParsedPrices | null = null;
-  let source: SnapshotSource = 'DSE_JSON_API';
-  let workingBase: string | null = null;
-
+  const errors: string[] = [];
+  // Fetch the price table and its date evidence together. A reachable host
+  // can still serve mismatched caches, so validate before choosing a host.
   for (const base of DSE_API_BASES) {
     try {
-      const candidate = parsePricesPayload(await fetchJson(`${base}/api/live/prices`));
-      if (candidate.quotes.length >= MIN_EXPECTED_QUOTES) {
-        parsed = candidate;
-        workingBase = base;
-        break;
-      }
-      warnings.push(`${base}: only ${candidate.quotes.length} priced instruments returned`);
-    } catch (err) {
-      warnings.push((err as Error).message);
+      return await readSession(base, now, false);
+    } catch (error) {
+      errors.push(String(error));
     }
   }
-
-  if (!parsed) {
-    try {
-      const html = await fetchText(DSE_LEGACY_PRICE_URL, 'text/html,*/*', 15_000, 1);
-      const candidate = parseLegacyHtml(html);
-      if (candidate.quotes.length >= MIN_EXPECTED_QUOTES) {
-        parsed = candidate;
-        source = 'DSE_LEGACY_HTML';
-      } else {
-        warnings.push(`legacy page: only ${candidate.quotes.length} priced instruments parsed`);
-      }
-    } catch (err) {
-      warnings.push((err as Error).message);
-    }
+  try {
+    return await readSession(DSE_API_BASES[0], now, true);
+  } catch (error) {
+    throw new Error([...errors, String(error)].join(' | '));
   }
+}
 
-  if (!parsed) {
-    throw new Error(`DSE feed unavailable. ${warnings.join(' | ')}`);
-  }
-
-  // Market summary (best effort: prices alone are still real data).
-  const base = workingBase ?? DSE_API_BASES[0];
+async function readSession(base: string, now: Date, legacy: boolean): Promise<LiveSnapshot> {
+  const warnings: string[] = [];
+  const source: SnapshotSource = legacy ? 'DSE_LEGACY_HTML' : 'DSE_JSON_API';
   const from = new Date(now.getTime() - 14 * 86_400_000);
-  const [officialRes, marketRes] = await Promise.allSettled([
-    fetchJson(`${base}/api/live/recent-market-info?from=${isoDay(from)}&to=${isoDay(now)}`, 10_000, 1),
-    fetchJson(`${base}/api/live/market`, 10_000, 1),
+  const [prices, officialRes, marketRes] = await Promise.allSettled([
+    legacy ? fetchText(DSE_LEGACY_PRICE_URL, 'text/html,*/*', 7500, 0).then(parseLegacyHtml)
+           : fetchJson(`${base}/api/live/prices`, 7500, 0).then(parsePricesPayload),
+    fetchJson(`${base}/api/live/recent-market-info?from=${isoDay(from)}&to=${isoDay(now)}`, 7500, 0),
+    fetchJson(`${base}/api/live/market`, 7500, 0),
   ]);
-
+  if (prices.status === 'rejected') throw prices.reason;
+  const parsed = prices.value;
+  if (parsed.quotes.length < MIN_EXPECTED_QUOTES) throw Error('Incomplete DSE price table');
   let officialRows: OfficialDailyRow[] = [];
   if (officialRes.status === 'fulfilled') officialRows = parseRecentMarketInfo(officialRes.value);
   else warnings.push(`official market summary unavailable: ${officialRes.reason?.message || officialRes.reason}`);
@@ -714,6 +698,10 @@ export async function fetchLiveSnapshot(now: Date = new Date()): Promise<LiveSna
   else warnings.push(`live market endpoint unavailable: ${marketRes.reason?.message || marketRes.reason}`);
 
   const summary = buildSummary(parsed, officialRows, market, now);
+  const local = getDhakaTime(now);
+  const minutes = local.hours * 60 + local.minutes;
+  if (minutes >= 600 && minutes < 870 && isPlausibleSessionDate(local.dateStr, now)
+      && summary.marketDate !== local.dateStr) throw Error('Current DSE session not verified');
   if (!summary.marketDate) throw new Error('DSE price rows could not be matched to a valid trading-session date');
   if (summary.indicesSource === 'UNAVAILABLE') warnings.push('DSEX/DS30/DSES not available from DSE');
   if (summary.totalsSource === 'SUM_OF_ROWS') {

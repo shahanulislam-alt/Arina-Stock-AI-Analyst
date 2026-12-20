@@ -86,7 +86,7 @@ async function saveSnapshot(snapshot:LiveSnapshot) {
 async function hydrate(app: AppModule): Promise<void> {
   const now = Date.now();
   if (now - lastHydrateMs < HYDRATE_INTERVAL_MS) return;
-  lastHydrateMs = now;
+
 
   const [snapshot, status, subs] = await Promise.all([
     readJson<LiveSnapshot>(KEY_SNAPSHOT),
@@ -94,11 +94,11 @@ async function hydrate(app: AppModule): Promise<void> {
     readJson<{ rev: number; requests: unknown[]; approved: unknown[] }>(KEY_SUBS),
   ]);
 
-  if (snapshot && snapshot.fetchedAtIso !== appliedSnapshotIso) {
-    app.applySnapshotFromWorker(snapshot);
-    appliedSnapshotIso = snapshot.fetchedAtIso;
+  if (snapshot && (!appliedSnapshotIso || Date.parse(snapshot.fetchedAtIso) > Date.parse(appliedSnapshotIso))) {
+    if (app.applySnapshotFromWorker(snapshot).updatedCount > 0) appliedSnapshotIso = snapshot.fetchedAtIso;
   }
-  if (status?.lastError) app.markFeedFailureFromWorker(status.lastError);
+  lastHydrateMs = Math.max(lastHydrateMs, now);
+  if (status?.lastError && (!status.lastErrorAt || !appliedSnapshotIso || Date.parse(status.lastErrorAt) >= Date.parse(appliedSnapshotIso))) app.markFeedFailureFromWorker(status.lastError);
 
   if (subs && subs.rev > appliedSubsRev) {
     subscriptionStore.importState(subs as Parameters<typeof subscriptionStore.importState>[0]);
