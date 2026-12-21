@@ -175,6 +175,9 @@ export const PredictiveSwingAnalyzerView: React.FC<PredictiveSwingAnalyzerViewPr
       ShortTerm_Buy_Price: c.shortTerm.preferredBuyPrice,
       ShortTerm_Target1: c.shortTerm.conservativeTarget,
       ShortTerm_Target2: c.shortTerm.baseCaseTarget,
+      ShortTerm_Target3: c.shortTerm.optimisticTarget,
+      ShortTerm_MaxBuy: c.shortTerm.maxAcceptableBuyPrice,
+      ShortTerm_Sessions: c.shortTerm.estimatedSessionsToTarget,
       ShortTerm_StopLoss: c.shortTerm.stopLossPrice,
       Expected_Profit_Pct: c.shortTerm.expectedProfitPct,
       Risk_Reward_Ratio: c.shortTerm.riskRewardRatio,
@@ -361,7 +364,7 @@ export const PredictiveSwingAnalyzerView: React.FC<PredictiveSwingAnalyzerViewPr
       {/* ========================================================================= */}
       {/* SUB-TAB 1: LIVE BULLISH BREAKOUT SCANNER (MODULE 2 & 4)                   */}
       {/* ========================================================================= */}
-      {activeSubTab === 'scanner' && (
+      {(activeSubTab === 'scanner' || activeSubTab === 'short-term') && (
         <div className="space-y-4">
           {/* Filter & Export Bar */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
@@ -431,7 +434,10 @@ export const PredictiveSwingAnalyzerView: React.FC<PredictiveSwingAnalyzerViewPr
               </button>
             </div>
           </div>
-
+        </div>
+      )}
+      {activeSubTab === 'scanner' && (
+        <div className="space-y-4">
           {/* Candidates Table */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
@@ -848,6 +854,53 @@ export const PredictiveSwingAnalyzerView: React.FC<PredictiveSwingAnalyzerViewPr
       {/* ========================================================================= */}
       {/* SUB-TAB 4: SHORT-TERM SWING PREDICTION (5-7 DAYS) (MODULE 7)               */}
       {/* ========================================================================= */}
+      {activeSubTab === 'short-term' && (
+        <section className="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+          <div className="p-4">
+            <h3 className="font-bold text-white">Short-Term Swing · 5–7 sessions · {filteredCandidates.length} of {allCandidates.length} stocks</h3>
+            <p className="text-xs text-slate-400 mt-1">Live Bullish Scanner order · Prices in BDT · Targets are scenarios, not guarantees. Select a symbol for details.</p>
+          </div>
+          <div className="overflow-auto max-h-[60vh]" tabIndex={0} role="region" aria-label="Swing comparison">
+            <table className="w-full whitespace-nowrap text-right text-xs tabular-nums">
+              <thead className="sticky top-0 z-20 bg-slate-800 text-slate-300">
+                <tr>{['Stock','Score','Last','Preferred buy','Max buy','Stop','Conservative','Base case','Optimistic','Risk / reward','Sessions','Breakout risk','Decision'].map((title,i) =>
+                  <th scope="col" key={title} className={i ? 'px-3 py-3' : 'sticky left-0 bg-slate-800 p-3 text-left'}>{title}</th>
+                )}</tr>
+              </thead>
+              <tbody>
+                {filteredCandidates.map(c => {
+                  const s = c.shortTerm;
+                  const selected = c.tradingCode === selectedCandidate?.tradingCode;
+                  return (
+                    <tr key={c.tradingCode} className={selected ? 'bg-cyan-950 text-white' : 'text-slate-200 hover:bg-slate-800'}>
+                      <th scope="row" className="sticky left-0 bg-slate-950 text-left">
+                        <button type="button" aria-pressed={selected} className="p-3 text-cyan-300 underline underline-offset-4"
+                          onClick={() => {
+                            setSelectedStockCode(c.tradingCode);
+                            requestAnimationFrame(() => document.getElementById('swing-detail')?.focus());
+                          }}>{c.tradingCode}</button>
+                      </th>
+                      <td className="px-3">{c.scoring.totalScore}</td>
+                      <td className="px-3">{c.latestPrice.toFixed(2)}</td>
+                      <td className="px-3">{s.preferredBuyPrice.toFixed(2)}</td>
+                      <td className="px-3">{s.maxAcceptableBuyPrice.toFixed(2)}</td>
+                      <td className="px-3 text-rose-300">{s.stopLossPrice.toFixed(2)}</td>
+                      {[[s.conservativeTarget,s.conservativeTargetPct],[s.baseCaseTarget,s.baseCaseTargetPct],[s.optimisticTarget,s.optimisticTargetPct]].map(([price,pct],i) =>
+                        <td key={i} className="px-3 py-2">{price.toFixed(2)}<span className="block text-cyan-300">{pct > 0 ? '+' : ''}{pct}%</span></td>
+                      )}
+                      <td className="px-3">1 : {s.riskRewardRatio}</td>
+                      <td className="px-3">{s.estimatedSessionsToTarget}</td>
+                      <td className="px-3">{c.falseBreakoutRisk.riskTier}</td>
+                      <td className="px-3">{c.finalDecision.replace(/_/g,' ')}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!filteredCandidates.length && <p className="p-4 text-slate-300">{allCandidates.length ? 'No matches. Adjust the scanner filters.' : 'No scanner candidates available.'}</p>}
+        </section>
+      )}
       {activeSubTab === 'short-term' && selectedCandidate && (
         <div className="space-y-5">
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
@@ -856,7 +909,7 @@ export const PredictiveSwingAnalyzerView: React.FC<PredictiveSwingAnalyzerViewPr
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-mono inline-block mb-1">
                   HORIZON: 5–7 DSE TRADING SESSIONS
                 </span>
-                <h3 className="text-xl font-bold text-white font-mono">
+                <h3 id="swing-detail" tabIndex={-1} className="text-xl font-bold text-white font-mono">
                   Short-Term Swing Prediction for {selectedCandidate.tradingCode}
                 </h3>
               </div>
@@ -864,7 +917,7 @@ export const PredictiveSwingAnalyzerView: React.FC<PredictiveSwingAnalyzerViewPr
               <div className="flex items-center gap-3">
                 <span className="text-xs text-slate-400">Stock:</span>
                 <select
-                  value={selectedStockCode}
+                  value={selectedCandidate.tradingCode}
                   onChange={(e) => setSelectedStockCode(e.target.value)}
                   className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono"
                 >
