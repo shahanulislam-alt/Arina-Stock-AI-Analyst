@@ -139,7 +139,7 @@ export async function throttledFetchWithBackoff<T>(url: string, options: FetchOp
           const requestOptions: RequestInit = liveDseSnapshot
             ? { ...fetchInit, cache: 'no-store', headers: { ...fetchInit.headers, 'Cache-Control': 'no-cache' } }
             : fetchInit;
-          const response = await fetch(url, requestOptions);
+          const response = await fetch(url==='/api/dse/data' ? '/api/dse/data?compact=1' : url, requestOptions);
 
           if (response.status === 429) {
             let backoffMs = initialDelayMs * Math.pow(2, attempt) + Math.random() * 400;
@@ -159,6 +159,13 @@ export async function throttledFetchWithBackoff<T>(url: string, options: FetchOp
           }
 
           if (!response.ok) throw new Error(`Server returned HTTP ${response.status}: ${response.statusText}`);
+          if(response.headers.get('X-Arina-Snapshot')==='1'){
+            const snap=await response.json();
+            const failed=response.headers.get('X-Arina-Failed');
+            const stale=failed && (failed==='unknown'||Date.parse(failed)>=Date.parse(snap.fetchedAtIso));
+            const {dashboardFeed}=await import('./dashboardFeed.js');
+            return await dashboardFeed(snap,stale?'Last DSE refresh failed':null,Number(response.headers.get('X-Arina-Time'))) as T;
+          }
           const data = await response.json() as T;
           if (!liveDseSnapshot && cacheTtlMs > 0) setCachedResponse(cacheKey, data, cacheTtlMs);
           return data;

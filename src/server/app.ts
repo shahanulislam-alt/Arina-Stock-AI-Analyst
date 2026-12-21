@@ -186,10 +186,12 @@ try {
 }
 
 // In-Memory Data Store (Initialized with DSE Master Universe from AmarStock official archive)
-const masterUniverse = loadAllDseUniverse();
-let dseCompanies: DseCompanyData[] = masterUniverse.length > 0 ? masterUniverse : buildSeedDatabase('SEED_BENCHMARK');
+const masterUniverse = isCloudflareWorker ? [] : loadAllDseUniverse();
+let dseCompanies: DseCompanyData[] = masterUniverse.length > 0 ? masterUniverse : isCloudflareWorker ? [] : buildSeedDatabase('SEED_BENCHMARK');
 let marketOverview: MarketOverviewData = buildMarketOverview(dseCompanies);
-const initialDhaka = getDhakaTime();
+export function ensureUniverse() {
+  if (!dseCompanies.length) dseCompanies = loadAllDseUniverse();
+}
 marketOverview.dataSource = masterUniverse.length > 0 ? 'END_OF_DAY' : 'SEED_BENCHMARK';
 // The bundled dataset is an old snapshot. It stays STALE until the first real DSE fetch succeeds.
 marketOverview.freshnessStatus = 'STALE';
@@ -386,7 +388,7 @@ function applySnapshot(snapshot: StoredSnapshot): { updatedCount: number } {
   const quoteMap = new Map<string, LiveQuote>(snapshot.quotes.map((q) => [q.code, q]));
 
   let updatedCount = 0;
-
+  const phase = marketStatusFromPhase(snapshot.marketPhase, getDseSessionStatus(new Date(snapshot.fetchedAtIso)).isContinuousSession ? 'OPEN' : 'CLOSED');
   for (const company of dseCompanies) {
     const code = company.tradingCode;
     const alias = CODE_ALIASES[code];
@@ -400,7 +402,6 @@ function applySnapshot(snapshot: StoredSnapshot): { updatedCount: number } {
     }
     rows.push({company,quote});
     updatedCount++;
-    const phase = marketStatusFromPhase(snapshot.marketPhase, getDseSessionStatus(new Date(snapshot.fetchedAtIso)).isContinuousSession ? 'OPEN' : 'CLOSED');
     const merged = mergeSnapshotCandle(company.ohlcvHistory, sessionDate, quote, phase === 'CLOSED' || phase === 'POST_CLOSE');
     company.ohlcvHistory = merged.history;
     // Do not calculate today's display indicators from a later archived session when KV is delayed.

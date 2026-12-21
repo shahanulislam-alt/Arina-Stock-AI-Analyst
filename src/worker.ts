@@ -146,7 +146,18 @@ export default {
     if(new URL(request.url).pathname.startsWith("/api/member/"))return subscribers(request,workerEnv as Parameters<typeof checkout>[1]);
     if(new URL(request.url).pathname.startsWith("/api/checkout/"))return checkout(request,workerEnv as Parameters<typeof checkout>[1]);
     if (workerEnv && typeof workerEnv === 'object') { Object.assign(process.env, workerEnv); }
+    const url = new URL(request.url);
+    if(request.method==='GET' && url.pathname==='/api/dse/data' && url.searchParams.get('compact')==='1'){
+      const [raw,status]=await Promise.all([env.STATE.get(KEY_SNAPSHOT),readJson<FeedStatus>(KEY_STATUS)]);
+      if(raw) return new Response(raw,{headers:{
+        'Content-Type':'application/json','Cache-Control':'no-store',
+        'X-Arina-Snapshot':'1','X-Arina-Time':String(Date.now()),
+        'X-Arina-Failed':status?.lastError ? status.lastErrorAt || 'unknown' : ''
+      }});
+    }
     const { app, handler } = await init();
+    if(['/api/admin/login','/api/admin/logout','/api/admin/session'].includes(url.pathname)) return handler.fetch(request,workerEnv,ctx);
+    app.ensureUniverse();
     await hydrate(app);
     if ((!appliedSnapshotIso || (overdue && new URL(request.url).pathname === '/api/dse/data')) && Date.now() - lastBootstrapMs > BOOTSTRAP_INTERVAL_MS && new URL(request.url).pathname.startsWith('/api/')) {
       lastBootstrapMs = Date.now();
