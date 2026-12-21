@@ -85,26 +85,26 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
   const scan = alerts.scan;
   const latestDateDisplay = scan.latestSessionDate || alerts.marketDate || 'No verified session';
 
+  const [age,setAge] = useState('2');
+  const [side,setSide] = useState<'Both'|'Blue'|'Red'>('Blue');
   const rows = useMemo(() => {
     const q = query.trim().toUpperCase();
     return scan.rows.filter((row) => {
+      if (age !== 'all' && (alerts.feedError || row.dataQuality !== 'verified' ||
+          row.dataDate !== scan.latestSessionDate || (alerts.marketDate && alerts.marketDate !== row.dataDate) ||
+          !row.run || (age === 'recent' ? row.run.age > 2 : row.run.age !== Number(age)))) return false;
+      if (side !== 'Both' && row.run?.direction !== (side === 'Blue' ? 'UP' : 'DOWN')) return false;
       if (filter !== 'ALL' && row.signal !== filter) return false;
       if (!q) return true;
       return row.code.includes(q) || row.name.toUpperCase().includes(q);
     });
-  }, [scan.rows, filter, query]);
+  }, [scan.rows, scan.latestSessionDate, alerts.feedError, alerts.marketDate, age, side, filter, query]);
 
-  const [side, setSide] = useState<'Both' | 'Blue' | 'Red'>('Both');
   const watches = rows.flatMap(row => {
-    if (row.dataQuality !== 'verified' || row.dataDate !== scan.latestSessionDate ||
-        (alerts.marketDate && row.dataDate !== alerts.marketDate) || alerts.feedError) return [];
-    return (['Blue','Red'] as const).flatMap(color => {
-      const up = color === 'Blue';
-      const turn = row.turn === (up ? 'UP' : 'DOWN');
-      const cross = up ? row.crossedAboveSignal : row.crossedBelowSignal;
-      return (turn || cross) && (side === 'Both' || side === color)
-        ? [{row, color, up, turn, cross}] : [];
-    });
+    if (!row.run || alerts.feedError || row.dataDate !== scan.latestSessionDate ||
+        (alerts.marketDate && row.dataDate !== alerts.marketDate)) return [];
+    const up = row.run.direction === 'UP';
+    return [{row, up, color: up ? 'Blue' : 'Red', run: row.run}];
   });
 
   const noQualifyingSignals =
@@ -282,29 +282,39 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
 
       <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-bold text-white">Daily MACD turns & crossovers · {latestDateDisplay}</h3>
-          <div className="flex gap-2">
+          <h3 className="font-bold text-white">MACD timing · {watches.length} matches · {latestDateDisplay}</h3>
+          <div className="flex flex-wrap gap-2">
+            <select aria-label="MACD start age" value={age} onChange={e=>setAge(e.target.value)} className="rounded bg-slate-800 p-2 text-sm text-white">
+              <option value="2">Exactly 2 sessions ago</option>
+              <option value="1">1 session ago</option>
+              <option value="0">Latest completed session</option>
+              <option value="recent">Within 0–2 sessions</option>
+              <option value="all">All ages</option>
+            </select>
             {(['Both','Blue','Red'] as const).map(x => <button key={x} type="button" aria-pressed={side===x}
               className={side===x ? 'rounded bg-slate-700 px-3 py-2 text-white' : 'px-3 py-2 text-slate-400'}
               onClick={()=>setSide(x)}>{x}</button>)}
           </div>
         </div>
-        <p className="my-2 text-xs text-slate-400">Blue ↑ first rise or cross above signal · Red ↓ first fall or cross below signal. A turn is visible after the daily close. These watches can reverse. The stricter setups below use separate rules.</p>
+        <p className="my-2 text-xs text-slate-400">Blue ↑ rising · Red ↓ falling. Age starts at 0 on the first changed close after a reversal or flat reading. A crossover does not reset it. Only completed sessions count. Select All ages + Both for the full table. Summary counts cover all stocks.</p>
         {alerts.feedError || !scan.verifiedCount || (alerts.marketDate && scan.latestSessionDate !== alerts.marketDate)
           ? <p className="text-sm text-amber-300">Waiting for verified completed session data.</p>
-          : !watches.length ? <p className="text-sm text-slate-400">No turns or crosses match the current filters.</p>
+          : !watches.length ? <p className="text-sm text-slate-400">No matching MACD runs. Try 0–2 sessions or clear the signal and search filters.</p>
           : <div className="max-h-96 overflow-auto">
             <table className="w-full whitespace-nowrap text-left text-xs text-slate-200">
               <thead className="sticky top-0 bg-slate-950 text-slate-400"><tr>
-                {['Stock','Event','Close / change','MACD / signal','Histogram','RSI (14)','Price vs MA14','Volume vs prior 20D','CMF (20)'].map(h=><th className="p-3" key={h}>{h}</th>)}
+                {['Stock','MACD start','Since start','Signal line','RSI flag','Close / change','MACD / signal','Histogram','RSI (14)','Price vs MA14','Volume vs prior 20D','CMF (20)'].map(h=><th className="p-3" key={h}>{h}</th>)}
               </tr></thead>
-              <tbody>{watches.map(({row:r,color,up,turn,cross})=>{
+              <tbody>{watches.map(({row:r,color,up,run})=>{
                 const tone = up ? 'text-blue-300' : 'text-rose-300';
                 const arrow = (v?: number) => v == null ? '' : v > 0 ? ' ↑' : v < 0 ? ' ↓' : ' →';
                 return <tr key={r.code+color} className={up ? 'border-l-4 border-blue-500 bg-blue-500/10' : 'border-l-4 border-red-500 bg-red-500/10'}>
                   <td className="p-3"><button type="button" onClick={()=>onSelectStock(r.code)} className="text-left">
                     <strong className={tone}>{r.code} ↗</strong><span className="block text-slate-300">{r.name}</span></button></td>
-                  <td className={'p-3 font-semibold '+tone}>{up?'Blue ↑ ':'Red ↓ '}{turn?'Turn':''}{turn && cross?' + ':''}{cross?(up?'Cross above':'Cross below'):''}</td>
+                  <td className={'p-3 font-semibold '+tone}>{up?'↑':'↓'} {run.age} {run.age===1?'session':'sessions'} ago<div>{run.start}</div></td>
+                  <td className="p-3">{run.priceChange>0?'+':''}{fmtNum(run.priceChange)}%</td>
+                  <td className="p-3">{r.crossedAboveSignal?'Crossed above':r.crossedBelowSignal?'Crossed below':(r.histogram??0)>0?'Above':(r.histogram??0)<0?'Below':'At'}</td>
+                  <td className="p-3 text-amber-300">{(r.rsi14??0)>=70?'RSI ≥ 70':r.rsi14!=null && r.rsi14<=30?'RSI ≤ 30':'—'}</td>
                   <td className="p-3">৳{fmtNum(r.close)} · {(r.dailyChange??0)>0?'+':''}{fmtNum(r.dailyChange??null)}%</td>
                   <td className="p-3">{fmtNum(r.macd,3)} / {fmtNum(r.macdSignal,3)}</td>
                   <td className="p-3">{fmtNum(r.histogram,3)}{arrow(r.histogramChange)}</td>
@@ -352,7 +362,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
                     <div className="mt-0.5 max-w-40 truncate text-[10px] text-slate-400">{row.name}</div>
                     <div className="text-[10px] text-slate-500">Cat {row.category || '-'}</div>
                   </td>
-                  <td className="px-3 py-3 font-mono text-slate-300">{row.dataDate ?? 'N/A'}</td>
+                  <td className="px-3 py-3 font-mono text-slate-300">{row.dataDate ?? 'N/A'}<div className="text-xs text-cyan-300">{row.run ? row.run.direction+' · '+row.run.age+' sessions ago · '+row.run.start : 'No verified start'}</div></td>
                   <td className="px-3 py-3 text-right font-mono">
                     {row.close !== null ? `৳${fmtNum(row.close)}` : 'N/A'}
                   </td>
@@ -391,7 +401,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
                   <td colSpan={12} className="px-4 py-10 text-center text-sm text-slate-400">
                     {scan.total === 0
                       ? 'No companies loaded in the DSE universe.'
-                      : 'No stocks match the selected signal filter and search query.'}
+                      : 'No stocks match the selected age, direction and filters.'}
                   </td>
                 </tr>
               )}
@@ -420,7 +430,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2 font-mono text-[11px] text-slate-300">
-              <div>Date: {row.dataDate ?? 'N/A'}</div>
+              <div>Date: {row.dataDate ?? 'N/A'}<div className="text-xs text-cyan-300">{row.run ? row.run.direction+' · '+row.run.age+' sessions ago · '+row.run.start : 'No verified start'}</div></div>
               <div>Close: {row.close !== null ? `৳${fmtNum(row.close)}` : 'N/A'}</div>
               <div>MACD: {fmtNum(row.macd, 4)} ({row.macdDirection ?? '—'})</div>
               <div>Hist: {fmtNum(row.histogram, 4)} ({row.histogramDirection ?? '—'})</div>
@@ -438,7 +448,7 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
           <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-6 text-center text-sm text-slate-400">
             {scan.total === 0
               ? 'No companies loaded in the DSE universe.'
-              : 'No stocks match the selected signal filter and search query.'}
+              : 'No stocks match the selected age, direction and filters.'}
           </div>
         )}
       </section>

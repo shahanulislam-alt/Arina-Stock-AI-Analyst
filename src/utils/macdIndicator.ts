@@ -44,6 +44,7 @@ export interface RedPriceEstimate {
 export type MacdPriceEstimate = GreenPriceEstimate | RedPriceEstimate;
 
 export interface MacdIndicatorRow {
+  run?: { direction: 'UP' | 'DOWN'; age: number; start: string; priceChange: number };
   turn?: 'UP' | 'DOWN';
   sma14?: number;
   dailyChange?: number;
@@ -214,9 +215,15 @@ export function scanMacdIndicator(
   let neutralCount = 0;
   let latestSessionDate: string | null = null;
 
-  for (const company of companies) {
-    const rawHistory = company.ohlcvHistory || [];
+  const dates = new Set<string>();
+  const histories = companies.map(company => {
     const candles = company.dataSource === 'SEED_BENCHMARK' ? [] : realCandles(company, { excludeToday: true, today: cutoff });
+    for (const bar of candles) dates.add(bar.date);
+    return {company, candles};
+  });
+  const calendar = new Map([...dates].sort().map((date,i) => [date,i]));
+  for (const {company, candles} of histories) {
+    const rawHistory = company.ohlcvHistory || [];
 
     if (candles.length === 0) {
       missing++;
@@ -326,6 +333,23 @@ export function scanMacdIndicator(
       avgVolume20 !== null && avgVolume20 > 0 ? latest.volume / avgVolume20 : null;
 
     // MACD direction: strictly 2 consecutive increases for GREEN, 2 consecutive decreases for RED
+    // Date the first higher/lower close of the MACD line, independent of signal crossings.
+    const sign = Math.sign(macdNow - macdPrev);
+    let first = index;
+    let run: MacdIndicatorRow['run'];
+    while (sign && first >= 2) {
+      const previous = macd[first - 1], before = macd[first - 2];
+      if (previous == null || before == null) break;
+      if ((previous - before) * sign <= 0) {
+        // Don't infer an onset across a missing trading session or EMA warm-up.
+        if (calendar.get(latest.date)! - calendar.get(candles[first - 2].date)! === index - first + 2) {
+          run = { direction: sign > 0 ? 'UP' : 'DOWN', age: index - first,
+            start: candles[first].date, priceChange: 100 * (latest.close / closes[first] - 1) };
+        }
+        break;
+      }
+      first--;
+    }
     const macdRising2 = macdNow > macdPrev && macdPrev > macdPrev2;
     const macdFalling2 = macdNow < macdPrev && macdPrev < macdPrev2;
     const macdDirection: MacdTrendDirection = macdRising2
@@ -489,6 +513,7 @@ export function scanMacdIndicator(
       category: company.category,
       signal: signalLabel,
       dataQuality: 'verified',
+      run,
       turn: macdNow > macdPrev && macdPrev <= macdPrev2 ? 'UP'
         : macdNow < macdPrev && macdPrev >= macdPrev2 ? 'DOWN' : undefined,
       sma14: closes.slice(-14).reduce((sum,price) => sum + price, 0) / 14,
