@@ -94,6 +94,19 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
     });
   }, [scan.rows, filter, query]);
 
+  const [side, setSide] = useState<'Both' | 'Blue' | 'Red'>('Both');
+  const watches = rows.flatMap(row => {
+    if (row.dataQuality !== 'verified' || row.dataDate !== scan.latestSessionDate ||
+        (alerts.marketDate && row.dataDate !== alerts.marketDate) || alerts.feedError) return [];
+    return (['Blue','Red'] as const).flatMap(color => {
+      const up = color === 'Blue';
+      const turn = row.turn === (up ? 'UP' : 'DOWN');
+      const cross = up ? row.crossedAboveSignal : row.crossedBelowSignal;
+      return (turn || cross) && (side === 'Both' || side === color)
+        ? [{row, color, up, turn, cross}] : [];
+    });
+  });
+
   const noQualifyingSignals =
     !alerts.isLoading &&
     scan.verifiedCount > 0 &&
@@ -265,6 +278,44 @@ export const MacdSignalsView: React.FC<Props> = ({ alerts, onSelectStock }) => {
             ))}
           </div>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-bold text-white">Daily MACD turns & crossovers · {latestDateDisplay}</h3>
+          <div className="flex gap-2">
+            {(['Both','Blue','Red'] as const).map(x => <button key={x} type="button" aria-pressed={side===x}
+              className={side===x ? 'rounded bg-slate-700 px-3 py-2 text-white' : 'px-3 py-2 text-slate-400'}
+              onClick={()=>setSide(x)}>{x}</button>)}
+          </div>
+        </div>
+        <p className="my-2 text-xs text-slate-400">Blue ↑ first rise or cross above signal · Red ↓ first fall or cross below signal. A turn is visible after the daily close. These watches can reverse. The stricter setups below use separate rules.</p>
+        {alerts.feedError || !scan.verifiedCount || (alerts.marketDate && scan.latestSessionDate !== alerts.marketDate)
+          ? <p className="text-sm text-amber-300">Waiting for verified completed session data.</p>
+          : !watches.length ? <p className="text-sm text-slate-400">No turns or crosses match the current filters.</p>
+          : <div className="max-h-96 overflow-auto">
+            <table className="w-full whitespace-nowrap text-left text-xs text-slate-200">
+              <thead className="sticky top-0 bg-slate-950 text-slate-400"><tr>
+                {['Stock','Event','Close / change','MACD / signal','Histogram','RSI (14)','Price vs MA14','Volume vs prior 20D','CMF (20)'].map(h=><th className="p-3" key={h}>{h}</th>)}
+              </tr></thead>
+              <tbody>{watches.map(({row:r,color,up,turn,cross})=>{
+                const tone = up ? 'text-blue-300' : 'text-rose-300';
+                const arrow = (v?: number) => v == null ? '' : v > 0 ? ' ↑' : v < 0 ? ' ↓' : ' →';
+                return <tr key={r.code+color} className={up ? 'border-l-4 border-blue-500 bg-blue-500/10' : 'border-l-4 border-red-500 bg-red-500/10'}>
+                  <td className="p-3"><button type="button" onClick={()=>onSelectStock(r.code)} className="text-left">
+                    <strong className={tone}>{r.code} ↗</strong><span className="block text-slate-300">{r.name}</span></button></td>
+                  <td className={'p-3 font-semibold '+tone}>{up?'Blue ↑ ':'Red ↓ '}{turn?'Turn':''}{turn && cross?' + ':''}{cross?(up?'Cross above':'Cross below'):''}</td>
+                  <td className="p-3">৳{fmtNum(r.close)} · {(r.dailyChange??0)>0?'+':''}{fmtNum(r.dailyChange??null)}%</td>
+                  <td className="p-3">{fmtNum(r.macd,3)} / {fmtNum(r.macdSignal,3)}</td>
+                  <td className="p-3">{fmtNum(r.histogram,3)}{arrow(r.histogramChange)}</td>
+                  <td className="p-3">{fmtNum(r.rsi14,1)}{arrow(r.rsiChange)}</td>
+                  <td className="p-3">{r.close==null || r.sma14==null?'—':r.close>r.sma14?'Above':r.close<r.sma14?'Below':'At'} {fmtNum(r.sma14??null)}</td>
+                  <td className="p-3">{r.volumeRatio==null?'—':fmtNum(r.volumeRatio)+'×'}</td>
+                  <td className="p-3">{fmtNum(r.cmf20,3)}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>}
       </section>
 
       {/* Desktop Table */}

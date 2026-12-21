@@ -44,6 +44,11 @@ export interface RedPriceEstimate {
 export type MacdPriceEstimate = GreenPriceEstimate | RedPriceEstimate;
 
 export interface MacdIndicatorRow {
+  turn?: 'UP' | 'DOWN';
+  sma14?: number;
+  dailyChange?: number;
+  rsiChange?: number;
+  histogramChange?: number;
   code: string;
   name: string;
   sector: string;
@@ -484,6 +489,12 @@ export function scanMacdIndicator(
       category: company.category,
       signal: signalLabel,
       dataQuality: 'verified',
+      turn: macdNow > macdPrev && macdPrev <= macdPrev2 ? 'UP'
+        : macdNow < macdPrev && macdPrev >= macdPrev2 ? 'DOWN' : undefined,
+      sma14: closes.slice(-14).reduce((sum,price) => sum + price, 0) / 14,
+      dailyChange: (latest.close / closes[index - 1] - 1) * 100,
+      rsiChange: rsiNow != null && rsiPrev != null ? rsiNow - rsiPrev : undefined,
+      histogramChange: histNow - histPrev,
       dataDate: latest.date,
       ageDays,
       candleCount: candles.length,
