@@ -14,6 +14,7 @@ export type TabType =
   | 'scanner'
   | 'bullish-scanner'
   | 'rsi-macd-scanner'
+  | 'smart-swing'
   | 'master-bullish'
   | 'sbm-10'
   | 'macd-signals'
@@ -51,7 +52,7 @@ const navigationGroups: { title: string; ids: TabType[] }[] = [
   { title: 'Market Overview', ids: ['overview', 'candlestick', 'long-term', 'orderbook', 'ds30-netting'] },
   {
     title: 'Scanners & Indicators',
-    ids: ['master-bullish', 'vsa-tracker', 'scanner', 'bullish-scanner', 'rsi-macd-scanner', 'sbm-10', 'macd-signals', 'potential-bullish-candidate', 'technical', 'fundamental'],
+    ids: ['smart-swing', 'master-bullish', 'vsa-tracker', 'scanner', 'bullish-scanner', 'rsi-macd-scanner', 'sbm-10', 'macd-signals', 'potential-bullish-candidate', 'technical', 'fundamental'],
   },
   {
     title: 'Analysis & Strategies',
