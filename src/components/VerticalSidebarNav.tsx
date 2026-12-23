@@ -16,6 +16,7 @@ export type TabType =
   | "scanner"
   | "bullish-scanner"
   | "rsi-macd-scanner"
+  | "smart-swing"
   | "master-bullish"
   | "sbm-10"
   | "macd-signals"
@@ -57,6 +58,7 @@ const navigationGroups: { title: string; ids: TabType[] }[] = [
   {
     title: "Scanners & Indicators",
     ids: [
+      "smart-swing",
       "master-bullish",
       "vsa-tracker",
       "scanner",
@@ -127,6 +129,7 @@ export const VerticalSidebarNav: React.FC<VerticalSidebarNavProps> = ({
     ...new Set<TabType>([
       "overview",
       ...pinned,
+      "smart-swing",
       "master-bullish",
       "macd-signals",
       "technical",
@@ -139,6 +142,7 @@ export const VerticalSidebarNav: React.FC<VerticalSidebarNavProps> = ({
     .slice(0, 7);
   const names: Partial<Record<TabType, string>> = {
     overview: bn ? "বাজার" : "Market",
+    "smart-swing": bn ? "সুইং" : "Swing",
     "master-bullish": bn ? "স্ক্যানার" : "Scanner",
     "macd-signals": "MACD",
     technical: bn ? "চার্ট" : "Charts",
