@@ -1,3 +1,4 @@
+import { SmartSwing } from './components/SmartSwing.js';
 import { adminFetch, lockAdminApi, adminSessionActive } from './utils/adminApi.js';
 import React, { useState, useEffect } from 'react';
 import {
@@ -80,6 +81,7 @@ type TabType =
   | 'scanner'
   | 'bullish-scanner'
   | 'rsi-macd-scanner'
+  | 'smart-swing'
   | 'master-bullish'
   | 'sbm-10'
   | 'macd-signals'
@@ -486,6 +488,7 @@ export default function App() {
     { id: 'scanner', label: t('tabScanner', 'All-Company Scanner'), icon: <Search className="w-4 h-4" />, badge: `${companies.length}`, isPremium: true, featureTitle: 'All-Company Market Scanner' },
     { id: 'bullish-scanner', label: t('tabBullishScanner', 'Bullish Stock Scanner'), icon: <TrendingUp className="w-4 h-4" />, badge: '100-PT', isPremium: true, featureTitle: '100-Point Bullish Algorithm Scanner' },
     { id: 'rsi-macd-scanner', label: 'RSI 50–60 + MACD Scanner', icon: <TrendingUp className="w-4 h-4 text-cyan-400" />, badge: 'RSI 50-60', isPremium: true, featureTitle: 'RSI 50–60 + MACD Bullish Crossover & RVOL Scanner' },
+      { id: 'smart-swing', label: 'Smart Swing · 3–4 Days', icon: <Target className="w-4 h-4 text-cyan-400" />, badge: '3–4D', isPremium: true, featureTitle: 'Smart Swing Research & Paper Trading' },
       { id: 'master-bullish', label: 'AI Master Bullish Scanner', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: '10–15%', isPremium: true, featureTitle: 'Master Bullish Scanner — 10 Sessions' },
       { id: 'sbm-10', label: 'Sustained Bullish Momentum (SBM-10)', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: 'SBM-10', isPremium: true, featureTitle: 'Sustained Bullish Momentum (SBM-10) 7–10 Day Scanner' },
     { id: 'macd-signals', label: 'MACD Indication', icon: <TrendingUp className="w-4 h-4 text-emerald-400" />, badge: `${macdAlerts.buyCount}▲ ${macdAlerts.sellCount}▼`, isPremium: true, featureTitle: 'MACD Indication: green BUY when MACD turns up, red SELL when it turns down' },
@@ -694,6 +697,7 @@ export default function App() {
                 onOpenPayment={() => setIsPaymentModalOpen(true)}
               />
             )}
+          {activeTab === 'smart-swing' && <SmartSwing key={currentUser?.email} user={currentUser?.email || ''} companies={companies} overview={feedError ? {...overview, freshnessStatus:'STALE'} : overview} onSelectStock={handleSelectStock} />}
           {activeTab === 'master-bullish' && (<MasterBullishScannerView companies={companies} overview={overview} onSelectStock={handleSelectStock} />)}
           {activeTab === 'sbm-10' && (
             <Sbm10View companies={companies} onSelectStock={handleSelectStock} />
