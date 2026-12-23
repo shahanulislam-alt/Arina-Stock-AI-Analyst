@@ -1,0 +1,64 @@
+import React,{useEffect,useMemo,useState} from 'react';
+import type {DseCompanyData,MarketOverviewData} from '../types/dse.js';
+import {session,universe,setup,replay} from '../utils/swing34.js';
+
+const tabs=['Top 5','Early momentum','Accumulation','Breakout watch','Confirmed','Trap alerts','Backtest','Paper trades'];
+const fmt=(n:number)=>Number.isFinite(n)?n.toFixed(2):'—';
+type Trade={code:string;day:string;entry:number;qty:number;fee:number;exit?:number};
+const pnl=(t:Trade)=>t.qty*((t.exit??t.entry)*(1-t.fee)-t.entry*(1+t.fee));
+export function SmartSwing({companies,overview,user,onSelectStock}:{companies:DseCompanyData[];overview:MarketOverviewData;user:string;onSelectStock:(s:string)=>void}){
+ const [tab,setTab]=useState(0),[rate,setRate]=useState(''),[now,clock]=useState(Date.now);
+ useEffect(()=>{const t=setInterval(()=>clock(Date.now()),30000);return ()=>clearInterval(t)},[]);
+ const key='arina.paper34.'+user;
+ const [book,setBook]=useState<Trade[]>(()=>{try{const a=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(a)?a:[]}catch{return []}});
+ const cash=100000+book.reduce((a,t)=>a+(t.exit?pnl(t):-t.entry*t.qty*(1+t.fee)),0);
+ function save(a:Trade[]){
+   try{localStorage.setItem(key,JSON.stringify(a));setBook(a)}catch{window.alert('Browser storage unavailable. Trade was not saved.')}
+ }
+ const fee=rate.trim()?Number(rate)/100:NaN;
+ const day=session(overview,now);
+ const market=overview.indicesAvailable!==false&&overview.dsex>0&&overview.dsexChange>0&&overview.advancing>overview.declining&&(!overview.indicesAsOf||overview.indicesAsOf===day);
+ const pool=useMemo(()=>universe(companies,day),[companies,day]);
+ const rows=useMemo(()=>pool.flatMap(({code,bars})=>{
+   const s=setup(bars,fee,market);
+   return s?[{code,...s}]:[];
+ }).sort((a,b)=>b.score-a.score||b.rr-a.rr),[pool,fee,market]);
+ const picks=rows.filter(r=>r.qualified).slice(0,5);
+ const shown=tab===0?picks:rows.filter(r=>tab===5?r.flags.length:!r.flags.length&&[false,r.early,r.flow,r.watch,r.qualified][tab]);
+ const results=useMemo(()=>tab===6&&rows.length?pool.flatMap(x=>replay(x.bars,fee)):[],[tab,pool,fee,rows.length]);
+ const total=results.reduce((a,v)=>a+v,0), wins=results.filter(v=>v>0), losses=total-wins.reduce((a,v)=>a+v,0);
+ const btn='rounded-lg border border-slate-700 px-3 py-2 hover:border-cyan-400';
+ return <section className="rounded-xl bg-slate-950 text-slate-200 p-5 space-y-4 text-sm">
+ <h2 className="text-xl font-bold text-cyan-300">Smart Swing · 3–4 sessions</h2>
+ <p>End-of-day research · A/B shares · 100 real bars required · Rule score, not probability. Check news, corporate actions, liquidity and resale eligibility before trading.</p>
+ <label>Estimated costs per side including slippage (%) <input className={btn+' bg-slate-900 w-28'} type="number" step="0.01" min="0" max="4.99" placeholder="Required" value={rate} onChange={e=>setRate(e.target.value)}/></label>
+ <div role="status" className="rounded-lg p-3 bg-slate-900 text-amber-200">
+ {!day?'Paused • Awaiting a current DSE end-of-day snapshot. Live, stale and holiday gaps are excluded.':
+ !(fee>=0&&fee<.05)?'Enter costs from 0 to below 5% to scan.':
+ day+' · '+rows.length+' of '+companies.length+' eligible · '+picks.length+' shortlisted · '+(market?'Positive DSEX and breadth':'Market confirmation missing or weak')}
+ </div>
+ <div className="flex flex-wrap gap-2">{tabs.map((t,i)=><button key={t} className={btn+(tab===i?' bg-cyan-800':'')} onClick={()=>setTab(i)}>{t}</button>)}</div>
+ {tab<6&&<>
+ <p>Reference entry at close · Stop ≈ −2% · Targets +3% / +5% · Net reward/risk uses T2. Only confirmed setups with ≥2× qualify. Watchlists are exploratory.</p>
+ {!shown.length?<p className="text-slate-400">No qualifying rows in this view.</p>:<div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left">
+ <thead><tr>{['Symbol','Score','RSI','RVOL','MACD turn','Entry ৳','Stop','T1','T2','Net R/R','Review'].map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead>
+ <tbody>{shown.map(r=><tr key={r.code} className="border-t border-slate-800">
+ <td><button className="text-cyan-300" onClick={()=>onSelectStock(r.code)}>{r.code}</button></td>
+ {[r.score,fmt(r.rsi),fmt(r.rv)+'×',r.turn?r.turn+' ('+r.age+' ago)':'—',fmt(r.entry),fmt(r.stop),fmt(r.t1),fmt(r.target),fmt(r.rr)].map((v,i)=><td key={i} className="p-2">{v}</td>)}
+ <td>{r.flags.join(', ')||(!r.room?'Overhead resistance':r.rr<2?'Costs too high':r.qualified?'Confirmed':'Watch')}</td>
+ <td>{r.qualified&&user&&<button className={btn} onClick={()=>{
+ const qty=Number(prompt('Virtual shares at reference close','1'));
+ if(!Number.isSafeInteger(qty)||qty<=0||qty*r.entry*(1+fee)>cash)return;
+ save([{code:r.code,day:r.day,entry:r.entry,fee,qty},...book]);setTab(7);
+ }}>Paper buy</button>}</td></tr>)}</tbody></table></div>}
+ </>}
+ {tab===6&&<><p>Technical replay · {results.length} closed trades · Win rate {fmt(100*wins.length/results.length)}% · Mean net {fmt(total/results.length)}% · Profit factor {losses<0?fmt((total-losses)/-losses):'—'}</p>
+ <p>Current universe only. Next session limit at prior close, stop first on ambiguous bars, T2 or fourth close. No historical breadth, settlement constraints or corporate action verification. Opens may be proxies. Exploratory results only.</p></>}
+ {tab===7&&<><p>Virtual account · Starting ৳100,000 · Available ৳{fmt(cash)} · Manual fills saved in this browser only.</p>
+ {book.map((t,i)=><div key={i} className="flex gap-3 items-center">{t.day} · {t.code} · {t.qty} × ৳{fmt(t.entry)}
+ {t.exit?'Exit ৳'+fmt(t.exit)+' · Net ৳'+fmt(pnl(t)):<button className={btn} onClick={()=>{
+ const exit=Number(prompt('Virtual exit price in BDT'));
+ if(Number.isFinite(exit)&&exit>0)save(book.map((v,j)=>i===j?{...v,exit}:v));
+ }}>Record exit</button>}</div>)}</>}
+ </section>
+}
