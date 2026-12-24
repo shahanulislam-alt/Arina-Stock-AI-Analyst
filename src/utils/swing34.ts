@@ -93,3 +93,24 @@ export function replay(bars:Bar[],fee:number){
   }
   return returns;
 }
+
+type Quote={code:string;ltp:number;ycp:number;volume:number;high:number;low:number;turnoverMn:number};
+export type SwingFeed={marketPhase:string;fetchedAtIso:string;summary:{marketDate:string;dsex?:{changePct:number}};quotes:Quote[]};
+export function watchFeed(x:SwingFeed|null,now:number){
+ if(!x?.summary||!Array.isArray(x.quotes))return null;
+ const date=x.summary.marketDate, stamp=Date.parse(x.fetchedAtIso);
+ const local=(t:number)=>new Date(t+21600000).toISOString().slice(0,10);
+ const open=x.marketPhase==='open';
+ if(!Number.isFinite(stamp)||!/^\d{4}-\d\d-\d\d$/.test(date)||stamp>now+60000||
+    date>local(now)||Date.parse(local(now))-Date.parse(date)>4*86400000||
+    (open&&(local(now)!==date||now-stamp>300000))||(!open&&x.marketPhase!=='closed'))return null;
+ const benchmark=x.summary.dsex?.changePct;
+ const rows=x.quotes.filter(q=>q&&q.code&&[q.ltp,q.ycp,q.volume].every(v=>Number.isFinite(v)&&v>0))
+ .map(q=>{
+   const change=100*(q.ltp/q.ycp-1);
+   const excess=Number.isFinite(benchmark)?change-benchmark!:NaN;
+   const turnover=Number.isFinite(q.turnoverMn)?q.turnoverMn:0;
+   return {...q,turnover,change,excess,strong:turnover>=1&&change>0&&excess>0};
+ }).sort((a,b)=>Number(b.strong)-Number(a.strong)||b.turnover-a.turnover||b.change-a.change);
+ return {date,open,rows,benchmark,stamp,leaders:rows.filter(r=>r.strong).length};
+}
