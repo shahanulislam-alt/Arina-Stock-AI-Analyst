@@ -33,3 +33,17 @@ test('breakout needs supportive market and replay charges gap loss',()=>{
  const future=Array.from({length:4},(_,i)=>({...sample[99],date:'2026-05-0'+(i+1),...(i===1?{open:96,low:95,high:110}:{})}));
  assert.ok(replay([...sample,...future],0)[0]<-5);
 });
+
+import {watchFeed} from './swing34.js';
+test('open market shows observed quotes even when confirmation is blocked',()=>{
+ const now=Date.parse('2026-12-24T07:30:00Z');
+ const q={code:'TEST',ltp:102,ycp:100,volume:50000,high:103,low:99,turnoverMn:5};
+ const x={marketPhase:'open',fetchedAtIso:new Date(now).toISOString(),summary:{marketDate:'2026-12-24',dsex:{changePct:-.2}},quotes:[q,{...q,code:'DOWN',ltp:98},{...q,ycp:0}]};
+ const view=watchFeed(x,now)!;
+ assert.equal(view.rows.length,2);
+ assert.equal(view.leaders,1);
+ assert.equal(view.rows[0].code,'TEST');
+ assert.equal(watchFeed(x,now+301000),null);
+ assert.equal(watchFeed({...x,marketPhase:'closed'},now)?.open,false);
+ assert.equal(session({marketStatus:'OPEN',freshnessStatus:'LIVE'} as any,now),'');
+});
