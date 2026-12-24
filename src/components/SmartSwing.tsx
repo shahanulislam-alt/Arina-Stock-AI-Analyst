@@ -1,14 +1,37 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import type {DseCompanyData,MarketOverviewData} from '../types/dse.js';
-import {session,universe,setup,replay} from '../utils/swing34.js';
+import {watchFeed,type SwingFeed,session,universe,setup,replay} from '../utils/swing34.js';
 
-const tabs=['Top 5','Early momentum','Accumulation','Breakout watch','Confirmed','Trap alerts','Backtest','Paper trades'];
+const tabs=['Top 5','Early momentum','Accumulation','Breakout watch','Confirmed','Trap alerts','Backtest','Paper trades','Market watch'];
 const fmt=(n:number)=>Number.isFinite(n)?n.toFixed(2):'—';
 type Trade={code:string;day:string;entry:number;qty:number;fee:number;exit?:number};
 const pnl=(t:Trade)=>t.qty*((t.exit??t.entry)*(1-t.fee)-t.entry*(1+t.fee));
 export function SmartSwing({companies,overview,user,onSelectStock}:{companies:DseCompanyData[];overview:MarketOverviewData;user:string;onSelectStock:(s:string)=>void}){
- const [tab,setTab]=useState(0),[rate,setRate]=useState(''),[now,clock]=useState(Date.now);
+ const [tab,setTab]=useState(8),[rate,setRate]=useState(''),[now,clock]=useState(Date.now);
  useEffect(()=>{const t=setInterval(()=>clock(Date.now()),30000);return ()=>clearInterval(t)},[]);
+ const [snapshot,setSnapshot]=useState<SwingFeed|null>(null);
+ const [message,setMessage]=useState('Checking DSE quotes…');
+ const [query,search]=useState('');
+ useEffect(()=>{
+   const controller=new AbortController();
+   let timer:ReturnType<typeof setTimeout>;
+   async function refresh(){
+     try{
+       const res=await fetch('/api/dse/data?compact=1',{cache:'no-store',signal:controller.signal});
+       if(!res.ok||res.headers.get('X-Arina-Failed'))throw Error();
+       const data=await res.json();
+       if(controller.signal.aborted)return;
+       clock(Date.now());setSnapshot(data);setMessage('Stale or incomplete snapshot. Waiting for a fresh feed.');
+     }catch{
+       if(!controller.signal.aborted){setSnapshot(null);setMessage('DSE feed unavailable. Retrying automatically.')}
+     }
+     if(!controller.signal.aborted)timer=setTimeout(refresh,30000);
+   }
+   void refresh();
+   return ()=>{controller.abort();clearTimeout(timer)};
+ },[]);
+ const watch=useMemo(()=>watchFeed(snapshot,now),[snapshot,now]);
+ const listed=watch?.rows.filter(r=>r.code.toUpperCase().includes(query.trim().toUpperCase()))||[];
  const key='arina.paper34.'+user;
  const [book,setBook]=useState<Trade[]>(()=>{try{const a=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(a)?a:[]}catch{return []}});
  const cash=100000+book.reduce((a,t)=>a+(t.exit?pnl(t):-t.entry*t.qty*(1+t.fee)),0);
@@ -16,8 +39,8 @@ export function SmartSwing({companies,overview,user,onSelectStock}:{companies:Ds
    try{localStorage.setItem(key,JSON.stringify(a));setBook(a)}catch{window.alert('Browser storage unavailable. Trade was not saved.')}
  }
  const fee=rate.trim()?Number(rate)/100:NaN;
- const day=session(overview,now);
- const market=overview.indicesAvailable!==false&&overview.dsex>0&&overview.dsexChange>0&&overview.advancing>overview.declining&&(!overview.indicesAsOf||overview.indicesAsOf===day);
+ const day=watch?.open?'':session(overview,now);
+ const market=overview.indicesAvailable!==false&&overview.dsex>0&&overview.dsexChange>0&&overview.advancing>overview.declining&&(!overview.indicesAsOf||overview.indicesAsOf===day||(overview.indicesAsOf==="LIVE"&&watch?.date===day&&!watch.open));
  const pool=useMemo(()=>universe(companies,day),[companies,day]);
  const rows=useMemo(()=>pool.flatMap(({code,bars})=>{
    const s=setup(bars,fee,market);
@@ -30,14 +53,24 @@ export function SmartSwing({companies,overview,user,onSelectStock}:{companies:Ds
  const btn='rounded-lg border border-slate-700 px-3 py-2 hover:border-cyan-400';
  return <section className="rounded-xl bg-slate-950 text-slate-200 p-5 space-y-4 text-sm">
  <h2 className="text-xl font-bold text-cyan-300">Smart Swing · 3–4 sessions</h2>
- <p>End-of-day research · A/B shares · 100 real bars required · Rule score, not probability. Check news, corporate actions, liquidity and resale eligibility before trading.</p>
+ {tab!==8&&<> <p>End-of-day research · A/B shares · 100 real bars required · Rule score, not probability. Check news, corporate actions, liquidity and resale eligibility before trading.</p>
  <label>Estimated costs per side including slippage (%) <input className={btn+' bg-slate-900 w-28'} type="number" step="0.01" min="0" max="4.99" placeholder="Required" value={rate} onChange={e=>setRate(e.target.value)}/></label>
  <div role="status" className="rounded-lg p-3 bg-slate-900 text-amber-200">
- {!day?'Paused • Awaiting a current DSE end-of-day snapshot. Live, stale and holiday gaps are excluded.':
+ {!day?'Daily signals require a completed session. Select Market watch for trading-hour quotes.':
  !(fee>=0&&fee<.05)?'Enter costs from 0 to below 5% to scan.':
  day+' · '+rows.length+' of '+companies.length+' eligible · '+picks.length+' shortlisted · '+(market?'Positive DSEX and breadth':'Market confirmation missing or weak')}
- </div>
- <div className="flex flex-wrap gap-2">{tabs.map((t,i)=><button key={t} className={btn+(tab===i?' bg-cyan-800':'')} onClick={()=>setTab(i)}>{t}</button>)}</div>
+ </div></>}
+ <div className="flex flex-wrap gap-2">{[8,0,1,2,3,4,5,6,7].map(i=><button key={i} className={btn+(tab===i?' bg-cyan-800':'')} onClick={()=>setTab(i)}>{tabs[i]}</button>)}</div>
+ {tab===8&&<>{!watch?<p role="status">{message}</p>:<>
+ <p role="status" className="text-cyan-300">{watch.open?'Intraday':'Last session'} · {watch.date} · Fetched {new Date(watch.stamp).toLocaleTimeString('en-GB',{timeZone:'Asia/Dhaka'})} Dhaka · DSEX {fmt(watch.benchmark??NaN)}%</p>
+ <p>{watch.rows.length} traded symbols · {watch.leaders} rising faster than DSEX with at least ৳1M turnover. All categories included. Sorted by strength group, then turnover. These are observations only.</p>
+ <p className="text-amber-200">Top 5 and confirmed signals use completed daily candles and require your trading costs. Quotes refresh every 30 seconds.</p>
+ <input aria-label="Search trading code" className={btn+' bg-slate-900'} value={query} onChange={e=>search(e.target.value)} placeholder="Search trading code"/>
+ {!listed.length?<p>No matching traded symbols.</p>:<div className="overflow-auto max-h-[60vh]"><table className="w-full text-left whitespace-nowrap">
+ <thead className="sticky top-0 bg-slate-900"><tr>{['Symbol','LTP ৳','Change %','vs DSEX (pp)','Volume','Turnover ৳M','Strength'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
+ <tbody>{listed.map(q=><tr key={q.code} className="border-t border-slate-800"><td className="p-2"><button className="text-cyan-300" onClick={()=>onSelectStock(q.code)}>{q.code}</button></td>
+ <td>{fmt(q.ltp)}</td><td className={q.change>0?'text-emerald-300':q.change<0?'text-rose-300':''}>{fmt(q.change)}</td><td>{fmt(q.excess)}</td><td>{q.volume.toLocaleString()}</td><td>{fmt(q.turnover)}</td><td>{q.strong?'Leading':'—'}</td></tr>)}</tbody></table></div>}
+ </>}</>}
  {tab<6&&<>
  <p>Reference entry at close · Stop ≈ −2% · Targets +3% / +5% · Net reward/risk uses T2. Only confirmed setups with ≥2× qualify. Watchlists are exploratory.</p>
  {!shown.length?<p className="text-slate-400">No qualifying rows in this view.</p>:<div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left">
