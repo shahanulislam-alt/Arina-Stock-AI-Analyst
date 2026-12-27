@@ -715,30 +715,55 @@ async function readSession(base: string, now: Date, legacy: boolean): Promise<Li
   if (stamp?.sessionDate && (stamp.sessionDate !== (market?.sessionDate || summary.marketDate)
       || !isPlausibleSessionDate(stamp.sessionDate,now))) throw Error('Conflicting DSE price session date');
   if (stamp?.phase && phase && stamp.phase.toLowerCase() !== phase) throw Error('DSE session phases disagree');
-  // The quote table and exchange-wide totals can have different coverage.
-  // Use direct DSE session evidence plus trade-count agreement. For closing
-  // data require an independently published daily record matching all totals.
+  // The quote table and exchange-wide totals can have different board coverage.
+  // Establish the session and price freshness independently of aggregate totals:
+  // a dated, complete quote table and market feed must agree on date/phase and
+  // trade count. A moderate coverage difference is not a stale-price signal.
+  // Still reject gross discrepancies (including wrong units) and keep the
+  // independently confirmed daily-record requirement for closing data.
   const finalConfirmed = closed && daily?.date === today && totals && totals.volume === daily.volume &&
     totals.trades === daily.trades && totals.turnoverMn === daily.valueMn;
   const matchingTrades = totals?.trades && parsed.sums.trades > 0 &&
     within(parsed.sums.trades,totals.trades,closed ? 0.25 : 1);
-  const bounded = totals?.volume && totals.turnoverMn &&
-    within(parsed.sums.volume,totals.volume,15) && within(parsed.sums.valueMn,totals.turnoverMn,15);
+  const coveragePlausible = !!totals && totals.volume !== null && totals.volume > 0 &&
+    totals.turnoverMn !== null && totals.turnoverMn > 0 &&
+    parsed.sums.volume > 0 && parsed.sums.valueMn > 0 &&
+    within(parsed.sums.volume,totals.volume,30) && within(parsed.sums.valueMn,totals.turnoverMn,30);
+  const aggregateMatch = coveragePlausible && totals &&
+    within(parsed.sums.volume,totals.volume!,15) && within(parsed.sums.valueMn,totals.turnoverMn!,15);
+  const verifiedLive = live && sameSession && market?.isOpen !== false && stamp?.isOpen !== false && minutes >= 600 && minutes < 870;
+  const verifiedClose = finalConfirmed && minutes >= 870 &&
+    (sameSession || (!stamp?.sessionDate && within(parsed.sums.trades,totals!.trades!,0.1)));
+  if (!legacy && live && sameSession && !matchingTrades) {
+    throw Error('DSE live price and market trade counts disagree');
+  }
   if (!legacy && market?.sessionDate === today && isPlausibleSessionDate(today,now) &&
-      matchingTrades && bounded && totals && ((live && sameSession && minutes < 870) ||
-        (finalConfirmed && minutes >= 870 && (sameSession || (!stamp?.sessionDate && within(parsed.sums.trades,totals.trades!,0.1)))))) {
-    if (summary.marketDate !== today || summary.totalsSource !== 'DSE_OFFICIAL') {
-      warnings.push('Verified by DSE session and trade count. Exchange-wide totals differ from instrument sums.');
-    }
+      matchingTrades && coveragePlausible && totals && (verifiedLive || verifiedClose)) {
     summary.marketDate = today;
-    summary.totalTrades = totals.trades;
-    summary.totalVolumeShares = totals.volume;
-    summary.totalValueMn = totals.turnoverMn;
-    summary.totalsSource = 'DSE_OFFICIAL';
-    if (market.breadth) {
-      summary.advancing = market.breadth.advanced;
-      summary.declining = market.breadth.declined;
-      summary.unchanged = market.breadth.unchanged;
+    if (aggregateMatch || verifiedClose) {
+      if (summary.totalsSource !== 'DSE_OFFICIAL' || !aggregateMatch) {
+        warnings.push('Verified by DSE session and trade count. Exchange-wide totals differ from instrument sums.');
+      }
+      summary.totalTrades = totals.trades;
+      summary.totalVolumeShares = totals.volume;
+      summary.totalValueMn = totals.turnoverMn;
+      summary.totalsSource = 'DSE_OFFICIAL';
+      if (market.breadth) {
+        summary.advancing = market.breadth.advanced;
+        summary.declining = market.breadth.declined;
+        summary.unchanged = market.breadth.unchanged;
+      }
+    } else {
+      // Quotes are verified; do not misrepresent unmatched totals or breadth
+      // as exchange-wide official numbers. Display the labelled row sums.
+      summary.totalTrades = parsed.sums.trades;
+      summary.totalVolumeShares = parsed.sums.volume;
+      summary.totalValueMn = parsed.sums.valueMn;
+      summary.totalsSource = 'SUM_OF_ROWS';
+      summary.advancing = parsed.breadth.advancing;
+      summary.declining = parsed.breadth.declining;
+      summary.unchanged = parsed.breadth.unchanged;
+      warnings.push('DSE live quotes verified by session and trade count; aggregate totals differ beyond 15%. Showing sums of received rows.');
     }
   }
   if (!summary.marketDate || (minutes >= 600 && isPlausibleSessionDate(local.dateStr, now)

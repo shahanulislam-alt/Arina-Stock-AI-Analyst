@@ -383,3 +383,52 @@ test('verified price session survives different board coverage without mislabell
     await assert.rejects(fetchLiveSnapshot(liveTime));
   } finally { globalThis.fetch=original; }
 });
+
+
+// Regression: production DSE session on 2026-12-27 (aggregate counts from feed diagnostics).
+// The instrument table is complete and current, but turnover differs by 15.10%.
+test('same-session live quotes survive the recorded turnover mismatch; unmatched totals remain labelled', async () => {
+  const original = globalThis.fetch;
+  const now = new Date('2026-12-27T07:17:21Z');
+  const quoteSession = { date: '2026-12-27', phase: 'open', isOpen: true };
+  const marketSession = { ...quoteSession };
+  const n = 380;
+  const split = (total: number, i: number) => Math.floor(total/n) + (i < total % n ? 1 : 0);
+  const rows = priceRows(n).map((row,i) => {
+    row[8] = split(116456,i);
+    row[9] = split(355730,i)/100;
+    row[10] = split(96016392,i);
+    return row;
+  });
+  const totals = { volume:107710374, turnover:4189.823, trades:116535 };
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.endsWith('/prices')) return Response.json({cols:COLS,rows,session:quoteSession});
+    if (url.endsWith('/market')) return Response.json({session:marketSession,totals});
+    if (url.includes('recent-market-info')) return Response.json([{date:'2026-12-24',volume:225848768,value:8814.471,trades:227743}]);
+    return new Response('',{status:404});
+  };
+  try {
+    const snap = await fetchLiveSnapshot(now);
+    assert.equal(snap.source,'DSE_JSON_API');
+    assert.equal(snap.quotes.length,380);
+    assert.equal(snap.marketPhase,'open');
+    assert.equal(snap.summary.marketDate,'2026-12-27');
+    assert.equal(snap.summary.totalsSource,'SUM_OF_ROWS');
+    assert.equal(snap.summary.totalTrades,116456);
+    assert.equal(snap.summary.totalVolumeShares,96016392);
+    assert.equal(snap.summary.totalValueMn,3557.30);
+    assert.ok(snap.warnings.some(w=>w.includes('aggregate totals differ beyond 15%')));
+
+    // A prior-session price table, a mismatched trade count or a gross
+    // units/coverage error must still be rejected, not shown as live.
+    quoteSession.date='2026-12-24';
+    await assert.rejects(fetchLiveSnapshot(now),/Conflicting DSE price session date/);
+    quoteSession.date=marketSession.date;
+    totals.trades=135000;
+    await assert.rejects(fetchLiveSnapshot(now),/trade counts disagree/);
+    totals.trades=116535;
+    totals.turnover=4189823;
+    await assert.rejects(fetchLiveSnapshot(now),/Unverified DSE date/);
+  } finally { globalThis.fetch=original; }
+});
