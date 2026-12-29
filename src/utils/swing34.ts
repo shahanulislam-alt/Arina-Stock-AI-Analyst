@@ -94,8 +94,8 @@ export function replay(bars:Bar[],fee:number){
   return returns;
 }
 
-type Quote={code:string;ltp:number;ycp:number;volume:number;high:number;low:number;turnoverMn:number};
-export type SwingFeed={marketPhase:string;fetchedAtIso:string;summary:{marketDate:string;dsex?:{changePct:number}};quotes:Quote[]};
+type Quote={open?:number;close?:number;code:string;ltp:number;ycp:number;volume:number;high:number;low:number;turnoverMn:number};
+export type SwingFeed={priorCloses?:Record<string,unknown>;marketPhase:string;fetchedAtIso:string;summary:{marketDate:string;dsex?:{changePct:number}};quotes:Quote[]};
 export function watchFeed(x:SwingFeed|null,now:number){
  if(!x?.summary||!Array.isArray(x.quotes))return null;
  const date=x.summary.marketDate, stamp=Date.parse(x.fetchedAtIso);
@@ -113,4 +113,45 @@ export function watchFeed(x:SwingFeed|null,now:number){
    return {...q,turnover,change,excess,strong:turnover>=1&&change>0&&excess>0};
  }).sort((a,b)=>Number(b.strong)-Number(a.strong)||b.turnover-a.turnover||b.change-a.change);
  return {date,open,rows,benchmark,stamp,leaders:rows.filter(r=>r.strong).length};
+}
+
+export type DailyArchive={asOf:string;history:Record<string,[string,number,number,number,number,number,...number[]][]>};
+export function momentumScan(feed:SwingFeed,now:number,archive:DailyArchive,csv:string){
+ const watch=watchFeed(feed,now);
+ if(!watch)return null;
+ const categories=new Map(csv.split(/\r?\n/).map(line=>{
+   const fields=line.replaceAll('"','').split(',');
+   return [fields[0],fields[12]] as const;
+ }));
+ const previous=Object.keys(feed.priorCloses||{}).filter(d=>d<watch.date).sort().at(-1);
+ let eligible=0, evaluated=0;
+ const rows=watch.rows.flatMap(q=>{
+   const category=categories.get(q.code);
+   if(category!=='A'&&category!=='B')return [];
+   eligible++;
+   const series=archive.history[q.code];
+   if(!Array.isArray(series))return [];
+   const bars=series.filter(v=>v[0]<watch.date).slice(-99)
+     .map(([date,open,high,low,close,volume])=>({date,open,high,low,close,volume}));
+   const prior=bars.at(-1);
+   if(!prior||prior.close!==q.ycp||(previous&&prior.date!==previous)||
+      Date.parse(watch.date)-Date.parse(prior.date)>7*86400000)return [];
+   const finalBar=series.at(-1);
+   if(!watch.open&&finalBar?.[0]===watch.date){
+     const [date,open,high,low,close,volume]=finalBar;
+     bars.push({date,open,high,low,close,volume});
+   }else{
+     const close=watch.open?q.ltp:q.close;
+     if(!close||!q.open)return [];
+     bars.push({date:watch.date,open:q.open,high:q.high,low:q.low,close,volume:q.volume});
+   }
+   // Only price/volume indicators are consumed here. No fee-based qualification or targets.
+   const result=setup(bars,0,false);
+   if(!result)return [];
+   evaluated++;
+   if(!result.early)return [];
+   const {flags,rsi,rv,turn,age}=result;
+   return [{code:q.code,price:bars[99].close,flags,rsi,rv,turn,age}];
+ }).sort((a,b)=>a.flags.length-b.flags.length||b.rv-a.rv||a.code.localeCompare(b.code));
+ return {rows,eligible,evaluated,clear:rows.filter(r=>!r.flags.length).length};
 }

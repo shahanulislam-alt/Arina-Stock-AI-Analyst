@@ -47,3 +47,22 @@ test('open market shows observed quotes even when confirmation is blocked',()=>{
  assert.equal(watchFeed({...x,marketPhase:'closed'},now)?.open,false);
  assert.equal(session({marketStatus:'OPEN',freshnessStatus:'LIVE'} as any,now),'');
 });
+
+import {momentumScan} from './swing34.js';
+test('live momentum retains flagged turns without fees and ignores duplicate current archive bar',()=>{
+ const csv='TEST'+','.repeat(12)+'A';
+ const history=bars.map((b,i)=>{
+   const close=i===99?101.2:i===98?100.5:i===97?99.7:i===96?99:100+Math.sin(i*2)*.55;
+   return [b.date,close,close+.1,close-.5,close,50000] as [string,number,number,number,number,number];
+ });
+ const date=bars[99].date, fetchedAtIso=date+'T06:00:00Z',now=Date.parse(fetchedAtIso);
+ const archive={asOf:date,history:{TEST:history}};
+ const q={code:'TEST',ltp:101.2,open:101.2,low:100.7,high:101.3,ycp:100.5,volume:110000,turnoverMn:11};
+ const feed={marketPhase:'open',summary:{marketDate:date},fetchedAtIso,quotes:[q]};
+ assert.equal(momentumScan(feed,now,archive,csv)?.clear,1);
+ q.volume=1000;
+ assert.ok(momentumScan(feed,now,archive,csv)?.rows[0].flags.includes('Thin turnover'));
+ assert.equal(momentumScan(feed,now+301000,archive,csv),null);
+ q.ycp=90;
+ assert.equal(momentumScan(feed,now,archive,csv)?.evaluated,0);
+});
