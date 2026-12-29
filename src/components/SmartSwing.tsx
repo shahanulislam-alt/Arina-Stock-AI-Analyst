@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import type {DseCompanyData,MarketOverviewData} from '../types/dse.js';
-import {watchFeed,type SwingFeed,session,universe,setup,replay} from '../utils/swing34.js';
+import {momentumScan,type DailyArchive,watchFeed,type SwingFeed,session,universe,setup,replay} from '../utils/swing34.js';
 
 const tabs=['Top 5','Early momentum','Accumulation','Breakout watch','Confirmed','Trap alerts','Backtest','Paper trades','Market watch'];
 const fmt=(n:number)=>Number.isFinite(n)?n.toFixed(2):'—';
@@ -32,6 +32,26 @@ export function SmartSwing({companies,overview,user,onSelectStock}:{companies:Ds
  },[]);
  const watch=useMemo(()=>watchFeed(snapshot,now),[snapshot,now]);
  const listed=watch?.rows.filter(r=>r.code.toUpperCase().includes(query.trim().toUpperCase()))||[];
+ const [source,setSource]=useState<{archive:DailyArchive;csv:string}|null>(null);
+ const [problem,setProblem]=useState(false);
+ const [retry,tryAgain]=useState(0);
+ const [symbol,setSymbol]=useState('');
+ const [clearOnly,setClearOnly]=useState(false);
+ useEffect(()=>{
+   if(tab!==1)return;
+   const ctrl=new AbortController();
+   setProblem(false);setSource(null);
+   const options={signal:ctrl.signal,cache:'no-cache' as const};
+   Promise.all([fetch('/data/dse-history.json',options).then(r=>r.json()),
+     fetch('/assets/aistudio/AmarStock-DataDownload-20261030_acb2c8eb.csv',options).then(r=>r.text())])
+     .then(([archive,csv])=>{
+       if(!archive?.history||!csv.includes('TRADING CODE'))throw Error();
+       if(!ctrl.signal.aborted)setSource({archive,csv});
+     }).catch(()=>{if(!ctrl.signal.aborted)setProblem(true)});
+   return ()=>ctrl.abort();
+ },[tab,retry,snapshot?.summary?.marketDate]);
+ const early=useMemo(()=>tab===1&&snapshot&&source?momentumScan(snapshot,now,source.archive,source.csv):null,[tab,snapshot,now,source]);
+ const matches=early?.rows.filter(r=>(!clearOnly||!r.flags.length)&&r.code.includes(symbol.trim().toUpperCase()))||[];
  const key='arina.paper34.'+user;
  const [book,setBook]=useState<Trade[]>(()=>{try{const a=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(a)?a:[]}catch{return []}});
  const cash=100000+book.reduce((a,t)=>a+(t.exit?pnl(t):-t.entry*t.qty*(1+t.fee)),0);
@@ -53,7 +73,7 @@ export function SmartSwing({companies,overview,user,onSelectStock}:{companies:Ds
  const btn='rounded-lg border border-slate-700 px-3 py-2 hover:border-cyan-400';
  return <section className="rounded-xl bg-slate-950 text-slate-200 p-5 space-y-4 text-sm">
  <h2 className="text-xl font-bold text-cyan-300">Smart Swing · 3–4 sessions</h2>
- {tab!==8&&<> <p>End-of-day research · A/B shares · 100 real bars required · Rule score, not probability. Check news, corporate actions, liquidity and resale eligibility before trading.</p>
+ {tab!==8&&tab!==1&&<> <p>End-of-day research · A/B shares · 100 real bars required · Rule score, not probability. Check news, corporate actions, liquidity and resale eligibility before trading.</p>
  <label>Estimated costs per side including slippage (%) <input className={btn+' bg-slate-900 w-28'} type="number" step="0.01" min="0" max="4.99" placeholder="Required" value={rate} onChange={e=>setRate(e.target.value)}/></label>
  <div role="status" className="rounded-lg p-3 bg-slate-900 text-amber-200">
  {!day?'Daily signals require a completed session. Select Market watch for trading-hour quotes.':
@@ -71,7 +91,23 @@ export function SmartSwing({companies,overview,user,onSelectStock}:{companies:Ds
  <tbody>{listed.map(q=><tr key={q.code} className="border-t border-slate-800"><td className="p-2"><button className="text-cyan-300" onClick={()=>onSelectStock(q.code)}>{q.code}</button></td>
  <td>{fmt(q.ltp)}</td><td className={q.change>0?'text-emerald-300':q.change<0?'text-rose-300':''}>{fmt(q.change)}</td><td>{fmt(q.excess)}</td><td>{q.volume.toLocaleString()}</td><td>{fmt(q.turnover)}</td><td>{q.strong?'Leading':'—'}</td></tr>)}</tbody></table></div>}
  </>}</>}
- {tab<6&&<>
+ {tab===1&&<>
+ <h3 className="font-bold text-cyan-300">Early momentum · A/B shares</h3>
+ <p>MACD turned up within the last three sessions and its histogram rose twice in a row. Costs are optional here. These are watchlist candidates only.</p>
+ {!watch?<p role="status">{message}</p>:problem?<p>History or categories unavailable. <button className={btn} onClick={()=>tryAgain(v=>v+1)}>Retry</button></p>:!early?<p>Loading daily history…</p>:<>
+ <div role="status" className="rounded-lg bg-slate-900 p-3 space-y-1">
+ <p className="text-amber-200">{watch.open?'Live · Provisional, may change before close':'Completed session'} · {watch.date} · {new Date(watch.stamp).toLocaleTimeString('en-GB',{timeZone:'Asia/Dhaka'})} Dhaka</p>
+ <p>{early.evaluated} of {early.eligible} A/B symbols scanned · {early.rows.length} MACD turns · {early.clear} without flags · {early.rows.length-early.clear} with warnings</p>
+ {early.eligible>early.evaluated&&<p>{early.eligible-early.evaluated} skipped due to incomplete or inconsistent prices or history. Archive through {source?.archive.asOf}.</p>}
+ </div>
+ <div className="flex gap-3 flex-wrap items-center"><input className={btn+' bg-slate-900'} placeholder="Search symbol" aria-label="Search momentum symbols" value={symbol} onChange={e=>setSymbol(e.target.value)}/>
+ <label><input type="checkbox" checked={clearOnly} onChange={e=>setClearOnly(e.target.checked)}/> Hide flagged candidates</label></div>
+ <p>Volume compares {watch.open?'trading so far':'session volume'} with the prior 20 full sessions. Volume warnings may change during trading.</p>
+ {!early.evaluated?<p>Scan unavailable. Waiting for matching quotes and 99 valid prior candles.</p>:!matches.length?<p>{early.rows.length?'No rows match your search or filter.':'No qualifying MACD turns in the scanned symbols.'}</p>:
+ <div className="overflow-auto max-h-[60vh]"><table className="w-full text-left whitespace-nowrap"><thead className="sticky top-0 bg-slate-900"><tr>{['Symbol','Price ৳','MACD turn','Sessions ago','RSI','RVOL','Risk flags'].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead>
+ <tbody>{matches.map(r=><tr className="border-t border-slate-800" key={r.code}><td className="p-2"><button className="text-cyan-300" onClick={()=>onSelectStock(r.code)}>{r.code}</button></td><td>{fmt(r.price)}</td><td>{r.turn}</td><td>{r.age}</td><td>{fmt(r.rsi)}</td><td>{fmt(r.rv)}×</td><td className={r.flags.length?'text-amber-300':'text-slate-300'}>{r.flags.join(' · ')||'None detected'}</td></tr>)}</tbody></table></div>}
+ </>}</>}
+ {tab<6&&tab!==1&&<>
  <p>Reference entry at close · Stop ≈ −2% · Targets +3% / +5% · Net reward/risk uses T2. Only confirmed setups with ≥2× qualify. Watchlists are exploratory.</p>
  {!shown.length?<p className="text-slate-400">No qualifying rows in this view.</p>:<div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left">
  <thead><tr>{['Symbol','Score','RSI','RVOL','MACD turn','Entry ৳','Stop','T1','T2','Net R/R','Review'].map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead>
